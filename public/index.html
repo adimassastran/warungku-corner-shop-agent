@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WarungKu — Corner Shop Agent</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <span class="eyebrow">Fly.io Hack-mas 2026 &middot; Synthetic Demo</span>
+          <h1>WarungKu — Corner Shop Agent</h1>
+          <p class="subtitle">
+            In Indonesia, a small neighborhood corner shop is called a <em>warung</em> — like a bodega, kirana, or sari-sari store that still runs on memory, notebooks, and informal customer credit.
+          </p>
+        </div>
+        <div class="shop-badge">
+          <strong id="shop-name">Warung Ibu Sari</strong>
+          <span>Voice-first notebook &amp; approval gate</span>
+        </div>
+      </div>
+
+      <div class="kpi-strip" id="kpi-strip">
+        <div class="kpi"><span class="kpi-label">Cash today</span><strong id="kpi-cash">Rp 0</strong></div>
+        <div class="kpi"><span class="kpi-label">New credit</span><strong id="kpi-credit">Rp 0</strong></div>
+        <div class="kpi"><span class="kpi-label">Total owed</span><strong id="kpi-debt">Rp 0</strong></div>
+        <div class="kpi kpi-warn"><span class="kpi-label">Debts &gt; 7 days</span><strong id="kpi-overdue">0</strong></div>
+        <div class="kpi kpi-warn"><span class="kpi-label">Low stock</span><strong id="kpi-lowstock">0</strong></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container grid">
+    <!-- 1. Voice / Text Capture -->
+    <section class="card card-primary">
+      <div class="card-head">
+        <span class="step-num">1</span>
+        <div>
+          <h2>Record Transaction</h2>
+          <p>Speak in Indonesian or type below. Nothing is saved until you confirm.</p>
+        </div>
+      </div>
+
+      <div class="voice-controls">
+        <button id="btn-record" class="btn btn-voice" type="button">
+          <span class="mic-dot"></span>
+          <span id="record-label">Hold or Tap to Speak (max 25s)</span>
+        </button>
+        <span id="record-timer" class="muted"></span>
+      </div>
+
+      <div id="mic-error" class="alert alert-warn hidden"></div>
+
+      <label class="field-label" for="tx-input">Transcript / Text fallback</label>
+      <textarea id="tx-input" rows="2" placeholder="Example: Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang."></textarea>
+
+      <div class="chips">
+        <button class="chip" type="button" data-tx="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.">
+          Budi: 5 kg rice, paid 30k, rest credit
+        </button>
+        <button class="chip" type="button" data-tx="Siti Aminah beli minyak 2 liter, bayar tunai 36 ribu.">
+          Cash sale: 2 L oil
+        </button>
+        <button class="chip" type="button" data-tx="Pak Hendra bayar utang 20 ribu.">
+          Debt payment: Pak Hendra 20k
+        </button>
+        <button class="chip" type="button" data-tx="Tambah stok beras 10 kilo dari agen.">
+          Restock: +10 kg rice
+        </button>
+        <button class="chip chip-test" type="button" data-tx="Siti ambil gula 1 kilo, bayar 10 ribu, sisanya utang.">
+          Test ambiguous: "Siti"
+        </button>
+        <button class="chip chip-test" type="button" data-tx="Budi bayar utang.">
+          Test missing amount
+        </button>
+      </div>
+
+      <div class="actions">
+        <button id="btn-extract" class="btn btn-primary" type="button">Extract &amp; Preview Card</button>
+        <button id="btn-clear-tx" class="btn btn-ghost" type="button">Clear</button>
+      </div>
+
+      <div id="tx-status" class="alert hidden"></div>
+
+      <!-- Clarification Card -->
+      <div id="clarification-card" class="subcard subcard-warn hidden">
+        <h3>One quick question before saving</h3>
+        <p id="clarification-question"></p>
+        <div id="clarification-candidates" class="chips"></div>
+        <div id="clarification-amount-box" class="inline-form hidden">
+          <input id="clarification-amount" type="number" min="100" step="500" placeholder="Amount in Rp (e.g. 15000)" />
+          <button id="btn-apply-amount" class="btn btn-primary btn-sm" type="button">Apply Amount</button>
+        </div>
+      </div>
+
+      <!-- Confirmation Card -->
+      <div id="confirm-card" class="subcard subcard-confirm hidden">
+        <div class="subcard-head">
+          <h3>Confirm before saving to ledger</h3>
+          <span class="badge" id="confirm-type">SALE</span>
+        </div>
+        <dl class="detail-grid" id="confirm-details"></dl>
+        <div class="source-box">
+          <span class="source-label">Original source text preserved</span>
+          <q id="confirm-source"></q>
+          <p class="muted small" id="confirm-calc"></p>
+        </div>
+        <div class="actions">
+          <button id="btn-confirm-save" class="btn btn-success" type="button">Confirm &amp; Save</button>
+          <button id="btn-cancel-confirm" class="btn btn-ghost" type="button">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Ask the Shop Memory -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step-num">2</span>
+        <div>
+          <h2>Ask Shop Memory</h2>
+          <p>Pinecone recalls context; money &amp; stock answers cite deterministic ledger records.</p>
+        </div>
+      </div>
+
+      <div class="inline-form">
+        <input id="memory-input" type="text" placeholder="Siapa saja yang utangnya lebih dari seminggu?" />
+        <button id="btn-query" class="btn btn-primary" type="button">Ask</button>
+      </div>
+
+      <div class="chips">
+        <button class="chip" type="button" data-q="Siapa saja yang utangnya lebih dari seminggu?">
+          Who owed &gt; 7 days? (ID)
+        </button>
+        <button class="chip" type="button" data-q="Which items are low on stock?">
+          Low stock items?
+        </button>
+        <button class="chip" type="button" data-q="How much rice is left?">
+          How much rice is left?
+        </button>
+        <button class="chip" type="button" data-q="What did Budi buy last time?">
+          What did Budi buy?
+        </button>
+      </div>
+
+      <div id="memory-status" class="alert hidden"></div>
+      <div id="memory-result" class="result-area">
+        <p class="empty-state">Ask a question above to inspect overdue debts, stock levels, or customer history with source citations.</p>
+      </div>
+    </section>
+
+    <!-- 3. Daily Closing Report -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step-num">3</span>
+        <div>
+          <h2>Daily Closing Report</h2>
+          <p>Creates a report in Box and plays a short spoken summary via Deepgram TTS (cached).</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-close-day" class="btn btn-primary" type="button">Close the Day</button>
+      </div>
+
+      <div id="closing-status" class="alert hidden"></div>
+      <div id="closing-result" class="result-area">
+        <p class="empty-state">Tap <strong>Close the Day</strong> to generate today's summary, save it to Box, and play the audio recap.</p>
+      </div>
+    </section>
+
+    <!-- 4. Approval-Gated Reminder Draft -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step-num">4</span>
+        <div>
+          <h2>Polite Reminder Draft</h2>
+          <p>Drafts a polite Indonesian message. <strong>Never sends WhatsApp, SMS, or email automatically.</strong></p>
+        </div>
+      </div>
+
+      <div class="inline-form">
+        <select id="debtor-select" aria-label="Select debtor"></select>
+        <button id="btn-draft-reminder" class="btn btn-primary" type="button">Draft Reminder</button>
+      </div>
+
+      <div class="safety-banner">
+        Safety gate: Approving a draft only marks it <code>approved_demo_only</code> inside this demo. No external message is ever sent.
+      </div>
+
+      <div id="reminder-list" class="stack">
+        <p class="empty-state">No reminder drafts yet. Select a debtor and click <strong>Draft Reminder</strong>.</p>
+      </div>
+    </section>
+
+    <!-- 5. Safety & Proof Panel -->
+    <section class="card card-wide">
+      <div class="card-head">
+        <span class="step-num">&#10003;</span>
+        <div>
+          <h2>Safety &amp; Proof Panel</h2>
+          <p>Live connector health and security boundaries inside the Fly.io Sprite.</p>
+        </div>
+      </div>
+
+      <div class="proof-grid">
+        <div class="proof-box">
+          <h4>Sprite Runtime</h4>
+          <p><strong id="proof-sprite">warungku-agent</strong> &middot; safe to sleep when idle</p>
+          <p class="muted small">API keys stay outside the Sprite via Sprites connectors.</p>
+          <p class="muted small">Synthetic demo data only — no real customer records.</p>
+        </div>
+        <div class="proof-box">
+          <h4>Connectors</h4>
+          <div id="connector-badges" class="badges"></div>
+        </div>
+        <div class="proof-box">
+          <h4>Guardrails &amp; Controls</h4>
+          <label class="toggle-row">
+            <input type="checkbox" id="toggle-sim-fail" />
+            <span>Simulate connector timeout/failure (test fallback)</span>
+          </label>
+          <div class="actions" style="margin-top: 10px;">
+            <button id="btn-refresh" class="btn btn-ghost btn-sm" type="button">Refresh Status</button>
+            <button id="btn-reset-demo" class="btn btn-danger btn-sm" type="button">Reset Demo Data</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Live Ledger Snapshot -->
+    <section class="card card-wide">
+      <div class="card-head">
+        <span class="step-num">&#9776;</span>
+        <div>
+          <h2>Live Local Ledger &amp; Stock</h2>
+          <p>Deterministic source of truth for money amounts and inventory quantities.</p>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="tx" type="button">Transactions</button>
+        <button class="tab" data-tab="debts" type="button">Debts</button>
+        <button class="tab" data-tab="stock" type="button">Stock</button>
+      </div>
+
+      <div id="tab-tx" class="tab-panel"></div>
+      <div id="tab-debts" class="tab-panel hidden"></div>
+      <div id="tab-stock" class="tab-panel hidden"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>WarungKu remembers the notebook, but the owner keeps the judgment. &middot; Built for Fly.io Hack-mas 2026.</p>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

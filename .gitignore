@@ -1,0 +1,20 @@
+# Local data, logs, and runtime artifacts
+data/
+*.log
+*.wav
+*.mp3
+*.webm
+
+# Environment and secrets (never commit keys)
+.env
+.env.*
+!.env.example
+
+# Local Fly / agent workspace files
+.sprite
+GEMINI.md
+
+# Dependencies and OS files
+node_modules/
+.DS_Store
+Thumbs.db
