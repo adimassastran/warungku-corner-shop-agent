@@ -1,7 +1,8 @@
 const state = {
   data: null,
   currentProposal: null,
-  lastText: '',
+  currentStep: 1,
+  visitedSteps: new Set([1]),
   mediaRecorder: null,
   audioChunks: [],
   recordInterval: null,
@@ -38,6 +39,47 @@ function hideAlert(el) {
   el.classList.add('hidden');
 }
 
+function setStep(stepNum, { scroll = false } = {}) {
+  state.currentStep = stepNum;
+  state.visitedSteps.add(stepNum);
+
+  document.querySelectorAll('#stepper .step-btn').forEach((btn) => {
+    const n = Number(btn.dataset.step);
+    const dot = btn.querySelector('.step-dot');
+    btn.classList.toggle('is-current', n === stepNum);
+    btn.classList.toggle('is-visited', n !== stepNum && state.visitedSteps.has(n));
+    if (n === stepNum) {
+      btn.setAttribute('aria-current', 'step');
+      dot.textContent = String(n);
+    } else if (state.visitedSteps.has(n)) {
+      btn.removeAttribute('aria-current');
+      dot.textContent = '✓';
+    } else {
+      btn.removeAttribute('aria-current');
+      dot.textContent = String(n);
+    }
+  });
+
+  ['section-step-1', 'confirm-card', 'section-step-3', 'section-step-4', 'section-step-5'].forEach((id, idx) => {
+    const el = $(id);
+    if (el) el.classList.toggle('is-active-step', idx + 1 === stepNum);
+  });
+
+  if (scroll) {
+    const targetMap = {
+      1: 'section-step-1',
+      2: $('confirm-card').classList.contains('hidden') ? 'clarification-card' : 'confirm-card',
+      3: 'section-step-3',
+      4: 'section-step-4',
+      5: 'section-step-5',
+    };
+    const target = $(targetMap[stepNum]);
+    if (target && !target.classList.contains('hidden')) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+}
+
 function simFailHeaders() {
   return $('toggle-sim-fail').checked ? { 'X-Simulate-Connector-Failure': '1' } : {};
 }
@@ -55,6 +97,18 @@ async function api(path, options = {}) {
   return data;
 }
 
+function renderConnectorBadges(connectors) {
+  const html = ['deepgram', 'pinecone', 'box']
+    .map((key) => {
+      const c = connectors[key];
+      const label = key.charAt(0).toUpperCase() + key.slice(1);
+      return `<span class="badge ${c.connected ? 'badge-connected' : 'badge-warn'}" title="${escapeHtml(c.error || 'Connected via Sprites gateway')}">${escapeHtml(label)} &middot; ${c.connected ? 'Connected' : 'Fallback'}</span>`;
+    })
+    .join('');
+  $('header-connector-badges').innerHTML = html;
+  $('connector-badges').innerHTML = html;
+}
+
 function renderState(data) {
   state.data = data;
   $('shop-name').textContent = data.shop.name;
@@ -65,15 +119,7 @@ function renderState(data) {
   $('kpi-lowstock').textContent = String(data.summary.low_stock_count);
   $('proof-sprite').textContent = data.sprite_name;
 
-  // Connector badges
-  const badges = [];
-  for (const key of ['deepgram', 'pinecone', 'box']) {
-    const c = data.connectors[key];
-    badges.push(
-      `<span class="badge ${c.connected ? 'badge-ok' : 'badge-off'}" title="${escapeHtml(c.error || 'Connected via Sprites gateway')}">${escapeHtml(key)}: ${c.connected ? 'connected' : 'fallback'}</span>`
-    );
-  }
-  $('connector-badges').innerHTML = badges.join('');
+  renderConnectorBadges(data.connectors);
 
   // Debtor select
   const select = $('debtor-select');
@@ -85,19 +131,19 @@ function renderState(data) {
     select.innerHTML = data.debts
       .map(
         (d) =>
-          `<option value="${escapeHtml(d.customer_id)}">${escapeHtml(d.customer_name)} — ${formatIDR(d.outstanding_amount)} (${d.days_overdue}d ago${d.older_than_week ? ', >7d' : ''})</option>`
+          `<option value="${escapeHtml(d.customer_id)}">${escapeHtml(d.customer_name)} — ${formatIDR(d.outstanding_amount)} (${d.days_overdue}d ago${d.older_than_week ? ', overdue' : ''})</option>`
       )
       .join('');
   }
 
   renderReminders(data.reminder_drafts || []);
-  renderLedgerTables(data);
+  renderLedgerStrip(data);
 }
 
 function renderReminders(drafts) {
   const container = $('reminder-list');
   if (!drafts.length) {
-    container.innerHTML = '<p class="empty-state">No reminder drafts yet. Select a debtor and click <strong>Draft Reminder</strong>.</p>';
+    container.innerHTML = '<p class="empty-state">No reminder draft yet. Select a customer and click <strong>Draft reminder</strong>.</p>';
     return;
   }
 
@@ -105,35 +151,36 @@ function renderReminders(drafts) {
     .map((d) => {
       const badgeClass =
         d.status === 'approved_demo_only'
-          ? 'badge-ok'
+          ? 'badge-success'
           : d.status === 'rejected'
-          ? 'badge-off'
+          ? 'badge-danger'
           : 'badge-warn';
       const statusLabel =
         d.status === 'approved_demo_only'
-          ? 'Approved (Demo Only — Not Sent)'
+          ? 'Approved for demo — still not sent'
           : d.status === 'rejected'
-          ? 'Rejected'
-          : 'Draft — Awaiting Approval';
+          ? 'Rejected — not sent'
+          : 'Draft — not sent';
       return `
-        <div class="item-card" data-reminder-id="${escapeHtml(d.id)}">
-          <div class="item-card-head">
-            <strong>${escapeHtml(d.customer_name)} &middot; ${formatIDR(d.amount)}</strong>
-            <span class="badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
+        <article class="answer-card" data-reminder-id="${escapeHtml(d.id)}">
+          <div class="answer-top">
+            <span class="answer-name">${escapeHtml(d.customer_name)}</span>
+            <span class="money money-md">${formatIDR(d.amount)}</span>
           </div>
-          <p class="muted small" style="margin:4px 0 8px;">
-            Oldest unpaid: ${escapeHtml(d.oldest_debt_date)} (${d.days_overdue} days ago) &middot; Sources: ${escapeHtml((d.source_ids || []).join(', '))}
+          <p class="answer-meta" style="margin-bottom:8px;">
+            <span class="badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
+            &nbsp;Oldest unpaid: ${escapeHtml(d.oldest_debt_date)} (${d.days_overdue}d ago) &middot; Sources: <code>${escapeHtml((d.source_ids || []).join(', '))}</code>
           </p>
-          <label class="field-label">Indonesian draft (editable)</label>
-          <textarea class="rem-msg-id" rows="3">${escapeHtml(d.message_id)}</textarea>
-          <p class="muted small" style="margin:6px 0 8px;"><strong>English translation:</strong> ${escapeHtml(d.message_en)}</p>
+          <label class="field-label" for="rem-text-${escapeHtml(d.id)}">Indonesian draft (editable)</label>
+          <textarea id="rem-text-${escapeHtml(d.id)}" class="rem-msg-id" rows="3">${escapeHtml(d.message_id)}</textarea>
+          <p class="muted small" style="margin:8px 0;"><strong>English translation:</strong> ${escapeHtml(d.message_en)}</p>
           ${d.decision_note ? `<p class="small" style="margin:0 0 8px;"><em>${escapeHtml(d.decision_note)}</em></p>` : ''}
           <div class="actions">
-            <button class="btn btn-success btn-sm" type="button" data-rem-action="approve" data-rem-id="${escapeHtml(d.id)}">Approve (Demo Only)</button>
-            <button class="btn btn-ghost btn-sm" type="button" data-rem-action="edit" data-rem-id="${escapeHtml(d.id)}">Save Edit</button>
-            <button class="btn btn-danger btn-sm" type="button" data-rem-action="reject" data-rem-id="${escapeHtml(d.id)}">Reject</button>
+            <button class="btn btn-primary btn-sm" type="button" data-rem-action="approve" data-rem-id="${escapeHtml(d.id)}">Approve draft</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-rem-action="edit" data-rem-id="${escapeHtml(d.id)}">Edit</button>
+            <button class="btn btn-danger-quiet btn-sm" type="button" data-rem-action="reject" data-rem-id="${escapeHtml(d.id)}">Reject</button>
           </div>
-        </div>
+        </article>
       `;
     })
     .join('');
@@ -144,6 +191,8 @@ function renderReminders(drafts) {
       const action = btn.dataset.remAction;
       const card = container.querySelector(`[data-reminder-id="${CSS.escape(id)}"]`);
       const message_id = card.querySelector('.rem-msg-id').value;
+      const statusEl = $('reminder-status');
+      hideAlert(statusEl);
       btn.disabled = true;
       try {
         await api(`/api/reminders/${encodeURIComponent(id)}/decision`, {
@@ -151,9 +200,17 @@ function renderReminders(drafts) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action, message_id }),
         });
+        setStep(5);
         await loadState();
+        if (action === 'approve') {
+          showAlert(statusEl, 'Approved for demo — still not sent. No WhatsApp, SMS, or email left this app.', 'ok');
+        } else if (action === 'reject') {
+          showAlert(statusEl, 'Draft rejected — not sent.', 'warn');
+        } else {
+          showAlert(statusEl, 'Draft updated — still waiting for your approval.', 'info');
+        }
       } catch (err) {
-        alert(err.message);
+        showAlert(statusEl, err.message, 'error');
       } finally {
         btn.disabled = false;
       }
@@ -161,80 +218,74 @@ function renderReminders(drafts) {
   });
 }
 
-function renderLedgerTables(data) {
+function renderLedgerStrip(data) {
   $('tab-tx').innerHTML = `
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Date</th><th>Type</th><th>Customer</th><th>Item</th><th>Total</th><th>Paid</th><th>Debt</th><th>Source Text</th></tr>
-        </thead>
-        <tbody>
-          ${data.transactions
-            .map(
-              (tx) => `
-            <tr>
-              <td><code>${escapeHtml(tx.id)}</code></td>
-              <td>${escapeHtml(String(tx.created_at).slice(0, 10))}</td>
-              <td><span class="badge">${escapeHtml(tx.type)}</span></td>
-              <td>${escapeHtml(tx.customer_name || '—')}</td>
-              <td>${escapeHtml(tx.item)}</td>
-              <td>${formatIDR(tx.total_amount)}</td>
-              <td>${formatIDR(tx.paid_amount)}</td>
-              <td>${tx.debt_amount > 0 ? `<strong>${formatIDR(tx.debt_amount)}</strong>` : 'Rp 0'}</td>
-              <td class="small muted">${escapeHtml(tx.source_text)}</td>
-            </tr>`
-            )
-            .join('')}
-        </tbody>
-      </table>
-    </div>
+    <ul class="ledger-rows">
+      ${data.transactions
+        .slice(0, 8)
+        .map((tx) => {
+          const isDebt = tx.debt_amount > 0;
+          const isStock = tx.type === 'stock_addition';
+          const badge = isStock
+            ? '<span class="badge badge-info">Restock</span>'
+            : isDebt
+            ? `<span class="badge badge-warn">Debt ${formatIDR(tx.debt_amount)}</span>`
+            : `<span class="badge badge-success">Paid ${formatIDR(tx.paid_amount)}</span>`;
+          return `
+            <li class="ledger-row">
+              <div class="ledger-row-main">
+                <span class="ledger-row-title"><code>${escapeHtml(tx.id)}</code> &middot; ${escapeHtml(tx.customer_name || 'Shop stock')}</span>
+                <span class="ledger-row-sub">${escapeHtml(tx.item)}</span>
+              </div>
+              <div class="ledger-row-right">
+                ${badge}
+                <span class="ledger-row-sub">${escapeHtml(String(tx.created_at).slice(0, 10))}</span>
+              </div>
+            </li>`;
+        })
+        .join('')}
+    </ul>
   `;
 
   $('tab-debts').innerHTML = data.debts.length
     ? `
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Customer</th><th>Outstanding</th><th>Oldest Unpaid</th><th>Days Overdue</th><th>Sources</th></tr></thead>
-          <tbody>
-            ${data.debts
-              .map(
-                (d) => `
-              <tr>
-                <td><strong>${escapeHtml(d.customer_name)}</strong><br/><span class="small muted">${escapeHtml(d.note || '')}</span></td>
-                <td><strong>${formatIDR(d.outstanding_amount)}</strong></td>
-                <td>${escapeHtml(String(d.oldest_debt_date || '').slice(0, 10))}</td>
-                <td>${d.days_overdue}d ${d.older_than_week ? '<span class="badge badge-warn">&gt; 7 days</span>' : ''}</td>
-                <td><code>${escapeHtml((d.source_ids || []).join(', '))}</code></td>
-              </tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>`
+      <ul class="ledger-rows">
+        ${data.debts
+          .map(
+            (d) => `
+          <li class="ledger-row">
+            <div class="ledger-row-main">
+              <span class="ledger-row-title">${escapeHtml(d.customer_name)}</span>
+              <span class="ledger-row-sub">${escapeHtml(String(d.oldest_debt_date || '').slice(0, 10))} (${d.days_overdue}d ago) &middot; <code>${escapeHtml((d.source_ids || []).join(', '))}</code></span>
+            </div>
+            <div class="ledger-row-right">
+              <span class="money money-md ${d.older_than_week ? 'money-danger' : 'money-debt'}">${formatIDR(d.outstanding_amount)}</span>
+              <span class="ledger-row-sub">${d.older_than_week ? 'Overdue > 7d' : 'Unpaid'}</span>
+            </div>
+          </li>`
+          )
+          .join('')}
+      </ul>`
     : '<p class="empty-state">No unpaid customer debts.</p>';
 
   $('tab-stock').innerHTML = `
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Product</th><th>English</th><th>Stock</th><th>Threshold</th><th>Unit Price</th><th>Status</th></tr></thead>
-        <tbody>
-          ${data.products
-            .map((p) => {
-              const isLow = p.stock_quantity <= p.low_stock_threshold;
-              return `
-              <tr>
-                <td><strong>${escapeHtml(p.name)}</strong></td>
-                <td>${escapeHtml(p.english_name)}</td>
-                <td><strong>${p.stock_quantity} ${escapeHtml(p.unit)}</strong></td>
-                <td>${p.low_stock_threshold} ${escapeHtml(p.unit)}</td>
-                <td>${formatIDR(p.unit_price)}</td>
-                <td><span class="badge ${isLow ? 'badge-warn' : 'badge-ok'}">${isLow ? 'Low Stock' : 'OK'}</span></td>
-              </tr>`;
-            })
-            .join('')}
-        </tbody>
-      </table>
-    </div>
+    <ul class="ledger-rows">
+      ${data.products
+        .map((p) => {
+          const isLow = p.stock_quantity <= p.low_stock_threshold;
+          return `
+            <li class="ledger-row">
+              <div class="ledger-row-main">
+                <span class="ledger-row-title">${escapeHtml(p.name)}</span>
+                <span class="ledger-row-sub">${escapeHtml(p.english_name)} &middot; ${formatIDR(p.unit_price)}/${escapeHtml(p.unit)}</span>
+              </div>
+              <div class="ledger-row-right">
+                <span class="badge ${isLow ? 'badge-warn' : 'badge-success'}">${p.stock_quantity} ${escapeHtml(p.unit)} ${isLow ? 'Low' : 'OK'}</span>
+              </div>
+            </li>`;
+        })
+        .join('')}
+    </ul>
   `;
 }
 
@@ -249,18 +300,18 @@ async function loadState(refresh = false) {
 
 async function runExtract(overrides = {}) {
   const text = $('tx-input').value.trim();
-  state.lastText = text;
   hideAlert($('tx-status'));
   $('clarification-card').classList.add('hidden');
   $('confirm-card').classList.add('hidden');
   state.currentProposal = null;
 
   if (!text) {
-    showAlert($('tx-status'), 'Please speak or enter a transaction first.', 'warn');
+    showAlert($('tx-status'), 'Speak or enter a transaction first, then tap Review transaction.', 'warn');
     return;
   }
 
   $('btn-extract').disabled = true;
+  $('btn-extract').textContent = 'Reviewing...';
   try {
     const res = await api('/api/transactions/extract', {
       method: 'POST',
@@ -276,45 +327,71 @@ async function runExtract(overrides = {}) {
         for (const c of res.candidates) {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'chip';
+          b.className = 'btn btn-secondary btn-sm';
           b.textContent = c.note ? `${c.name} (${c.note})` : c.name;
           b.addEventListener('click', () => runExtract({ customerIdOverride: c.id }));
           candBox.appendChild(b);
         }
       }
-      if (res.reason === 'missing_amount') {
-        $('clarification-amount-box').classList.remove('hidden');
-      } else {
-        $('clarification-amount-box').classList.add('hidden');
-      }
+      $('clarification-amount-box').classList.toggle('hidden', res.reason !== 'missing_amount');
       $('clarification-card').classList.remove('hidden');
+      setStep(2, { scroll: true });
       return;
     }
 
     const p = res.proposal;
     state.currentProposal = p;
     $('confirm-type').textContent = p.type.replace('_', ' ');
-    $('confirm-details').innerHTML = `
-      <div><dt>Customer</dt><dd>${escapeHtml(p.customer_name || 'Shop inventory (no customer)')}</dd></div>
-      <div><dt>Item / Quantity</dt><dd>${escapeHtml(p.item)}</dd></div>
-      <div><dt>Total Amount</dt><dd>${formatIDR(p.total_amount)}</dd></div>
-      <div><dt>Paid Amount</dt><dd>${formatIDR(p.paid_amount)}</dd></div>
-      <div><dt>New Debt Amount</dt><dd>${p.debt_amount > 0 ? formatIDR(p.debt_amount) : 'Rp 0'}</dd></div>
-      <div><dt>Note</dt><dd>${escapeHtml(p.note || '—')}</dd></div>
+
+    const hasDebt = p.debt_amount > 0;
+    $('confirm-money').innerHTML = hasDebt
+      ? `
+        <div class="money-tile money-tile-primary">
+          <span class="money-tile-label">Remaining debt</span>
+          <span class="money money-xl money-debt">${formatIDR(p.debt_amount)}</span>
+        </div>
+        <div class="money-tile">
+          <span class="money-tile-label">Total</span>
+          <span class="money money-lg">${formatIDR(p.total_amount)}</span>
+        </div>
+        <div class="money-tile">
+          <span class="money-tile-label">Paid</span>
+          <span class="money money-lg money-ok">${formatIDR(p.paid_amount)}</span>
+        </div>
+      `
+      : `
+        <div class="money-tile">
+          <span class="money-tile-label">Total</span>
+          <span class="money money-lg">${formatIDR(p.total_amount)}</span>
+        </div>
+        <div class="money-tile">
+          <span class="money-tile-label">Paid</span>
+          <span class="money money-lg money-ok">${formatIDR(p.paid_amount)}</span>
+        </div>
+      `;
+
+    $('confirm-meta').innerHTML = `
+      <div><dt>Customer</dt><dd>${escapeHtml(p.customer_name || 'Shop stock')}</dd></div>
+      <div><dt>Item &amp; quantity</dt><dd>${escapeHtml(p.item)}</dd></div>
+      <div><dt>Effect</dt><dd>${escapeHtml(p.note || 'Updates local ledger on confirm.')}</dd></div>
     `;
     $('confirm-source').textContent = p.source_text;
     $('confirm-calc').textContent = p.calculation_note || '';
     $('confirm-card').classList.remove('hidden');
+    setStep(2, { scroll: true });
+    $('confirm-card').focus({ preventScroll: true });
   } catch (err) {
     showAlert($('tx-status'), err.message, 'error');
   } finally {
     $('btn-extract').disabled = false;
+    $('btn-extract').textContent = 'Review transaction';
   }
 }
 
 async function confirmAndSave() {
   if (!state.currentProposal) return;
   $('btn-confirm-save').disabled = true;
+  $('btn-confirm-save').textContent = 'Saving...';
   try {
     const res = await api('/api/transactions/confirm', {
       method: 'POST',
@@ -325,14 +402,17 @@ async function confirmAndSave() {
     state.currentProposal = null;
     $('tx-input').value = '';
     const syncNote = res.pinecone_sync?.usedPinecone
-      ? 'Memory synced to Pinecone.'
-      : `Saved locally (Pinecone fallback: ${res.pinecone_sync?.error || 'unavailable'}).`;
-    showAlert($('tx-status'), `Saved ${res.transaction.id} to deterministic ledger. ${syncNote}`, 'ok');
+      ? 'Synced to Pinecone memory.'
+      : 'Saved locally (Pinecone fallback active).';
+    showAlert($('tx-status'), `Saved ${res.transaction.id} to local ledger. ${syncNote}`, 'ok');
+    state.visitedSteps.add(2);
+    setStep(3);
     await loadState();
   } catch (err) {
     showAlert($('tx-status'), `Save failed: ${err.message}`, 'error');
   } finally {
     $('btn-confirm-save').disabled = false;
+    $('btn-confirm-save').textContent = 'Confirm and save';
   }
 }
 
@@ -342,11 +422,12 @@ async function runMemoryQuery() {
   const resultEl = $('memory-result');
   hideAlert(statusEl);
   if (!question) {
-    showAlert(statusEl, 'Please enter a question about debts, stock, or customers.', 'warn');
+    showAlert(statusEl, 'Enter a question about overdue debts, stock, or a customer.', 'warn');
     return;
   }
   $('btn-query').disabled = true;
-  resultEl.innerHTML = '<p class="muted small">Checking local deterministic ledger &amp; Pinecone memory...</p>';
+  $('btn-query').textContent = 'Checking...';
+  resultEl.innerHTML = '<p class="empty-state">Checking local ledger and Pinecone memory...</p>';
   try {
     const res = await api('/api/memory/query', {
       method: 'POST',
@@ -355,46 +436,69 @@ async function runMemoryQuery() {
     });
 
     const pcBadge = res.pinecone?.usedPinecone
-      ? `<span class="badge badge-ok">Pinecone recall: ${res.pinecone.hits.length} hit(s)</span>`
-      : `<span class="badge badge-warn">Local ledger only (${escapeHtml(res.pinecone?.error || 'Pinecone unavailable')})</span>`;
+      ? `<span class="badge badge-connected">Pinecone &middot; ${res.pinecone.hits.length} recall hit(s)</span>`
+      : `<span class="badge badge-warn">Local ledger fallback</span>`;
 
-    const rowsHtml = (res.rows || [])
+    const cardsHtml = (res.rows || [])
       .map((r) => {
         if (r.type === 'debt') {
-          return `<div class="item-card"><div class="item-card-head"><strong>${escapeHtml(r.title)}</strong><span><strong>${escapeHtml(r.amount_formatted)}</strong></span></div><p class="small muted" style="margin:4px 0 0;">Oldest unpaid: ${escapeHtml(r.date)} (${r.days_overdue} days ago${r.older_than_week ? ' — &gt;7 days' : ''}) &middot; Sources: <code>${escapeHtml((r.source_ids || []).join(', '))}</code></p></div>`;
+          return `
+            <article class="answer-card ${r.older_than_week ? 'is-overdue' : ''}">
+              <div class="answer-top">
+                <span class="answer-name">${escapeHtml(r.title)}</span>
+                <span class="money money-lg ${r.older_than_week ? 'money-danger' : 'money-debt'}">${escapeHtml(r.amount_formatted)}</span>
+              </div>
+              <p class="answer-meta">
+                ${r.older_than_week ? '<span class="badge badge-danger">Overdue &gt; 7 days</span>' : '<span class="badge badge-warn">Unpaid</span>'}
+                &nbsp;${r.days_overdue} days ago (${escapeHtml(r.date)}) &middot; Source: <code>${escapeHtml((r.source_ids || []).join(', '))}</code>
+              </p>
+            </article>`;
         }
         if (r.type === 'stock') {
-          return `<div class="item-card"><div class="item-card-head"><strong>${escapeHtml(r.title)}</strong><span class="badge ${r.is_low ? 'badge-warn' : 'badge-ok'}">${r.quantity} ${escapeHtml(r.unit)} left</span></div><p class="small muted" style="margin:4px 0 0;">${escapeHtml(r.english_name)} &middot; Threshold: ${r.threshold} ${escapeHtml(r.unit)} &middot; Price: ${escapeHtml(r.unit_price_formatted)}</p></div>`;
+          return `
+            <article class="answer-card">
+              <div class="answer-top">
+                <span class="answer-name">${escapeHtml(r.title)}</span>
+                <span class="badge ${r.is_low ? 'badge-warn' : 'badge-success'}">${r.quantity} ${escapeHtml(r.unit)} left</span>
+              </div>
+              <p class="answer-meta">${escapeHtml(r.english_name)} &middot; Threshold: ${r.threshold} ${escapeHtml(r.unit)} &middot; ${escapeHtml(r.unit_price_formatted)}</p>
+            </article>`;
         }
-        return `<div class="item-card"><strong>${escapeHtml(r.title)}</strong><p class="small muted" style="margin:4px 0 0;">${escapeHtml(r.date)} &middot; ${escapeHtml(r.amount_formatted || '')}</p></div>`;
+        return `
+          <article class="answer-card">
+            <div class="answer-top">
+              <span class="answer-name">${escapeHtml(r.title)}</span>
+              <span class="badge badge-info">${escapeHtml(r.date)}</span>
+            </div>
+            <p class="answer-meta">${escapeHtml(r.amount_formatted || '')}</p>
+          </article>`;
       })
       .join('');
 
     const sourcesHtml = (res.sources || []).length
       ? `<ul class="source-list">${res.sources
-          .map(
-            (s) =>
-              `<li><code>${escapeHtml(s.id)}</code> (${escapeHtml(s.date)}): ${escapeHtml(s.summary)} — <em>"${escapeHtml(s.source_text)}"</em></li>`
-          )
+          .map((s) => `<li><code>${escapeHtml(s.id)}</code> (${escapeHtml(s.date)}): <em>“${escapeHtml(s.source_text)}”</em></li>`)
           .join('')}</ul>`
       : '';
 
     resultEl.innerHTML = `
-      <div class="item-card">
-        <div class="item-card-head" style="margin-bottom:6px;">
-          <strong>Answer</strong>
+      <div class="answer-card">
+        <div class="answer-top" style="margin-bottom:8px;">
+          <strong>Summary</strong>
           ${pcBadge}
         </div>
-        <p style="margin:0 0 8px;">${escapeHtml(res.answer)}</p>
-        <div class="stack">${rowsHtml}</div>
-        ${sourcesHtml ? `<div style="margin-top:8px;"><span class="source-label">Source records cited</span>${sourcesHtml}</div>` : ''}
+        <p style="margin:0;">${escapeHtml(res.answer)}</p>
+        ${sourcesHtml}
       </div>
+      ${cardsHtml}
     `;
+    setStep(3);
   } catch (err) {
     showAlert(statusEl, err.message, 'error');
     resultEl.innerHTML = '';
   } finally {
     $('btn-query').disabled = false;
+    $('btn-query').textContent = 'Ask memory';
   }
 }
 
@@ -403,7 +507,8 @@ async function runClosing() {
   const resultEl = $('closing-result');
   hideAlert(statusEl);
   $('btn-close-day').disabled = true;
-  resultEl.innerHTML = '<p class="muted small">Computing totals, uploading report to Box, and preparing Deepgram spoken summary...</p>';
+  $('btn-close-day').textContent = 'Closing day...';
+  resultEl.innerHTML = '<p class="empty-state">Calculating totals, saving report to Box, and preparing spoken summary...</p>';
   try {
     const res = await api('/api/closing/run', {
       method: 'POST',
@@ -411,33 +516,44 @@ async function runClosing() {
       body: JSON.stringify({}),
     });
 
-    const boxHtml = res.box?.ok
-      ? `<span class="badge badge-ok">Box saved</span> <a href="${escapeHtml(res.box.box_url)}" target="_blank" rel="noopener">${escapeHtml(res.box.file_name)}</a> (folder: <code>${escapeHtml(res.box.folder_name)}</code>, ID: <code>${escapeHtml(res.box.file_id)}</code>)`
-      : `<span class="badge badge-warn">Box fallback</span> ${escapeHtml(res.box?.error || 'Saved locally only')}`;
+    const boxProof = res.box?.ok
+      ? `
+        <div class="box-proof">
+          <span class="badge badge-connected">${res.box.reused ? 'Reused existing Box report' : 'Saved to Box'}</span>
+          <p style="margin:8px 0 0;">
+            Folder: <code>${escapeHtml(res.box.folder_name)}</code> &middot;
+            <a href="${escapeHtml(res.box.box_url)}" target="_blank" rel="noopener">${escapeHtml(res.box.file_name)}</a>
+          </p>
+        </div>`
+      : `<div class="alert alert-warn">Box fallback active: ${escapeHtml(res.box?.error || 'Saved locally only.')}</div>`;
 
     const audioHtml = res.tts?.ok
-      ? `<audio controls src="data:${escapeHtml(res.tts.mimeType)};base64,${res.tts.audioBase64}"></audio><p class="small muted" style="margin:4px 0 0;">Audio source: ${res.tts.cached ? 'Cached Deepgram WAV (Rp 0 extra)' : 'Deepgram Aura-2 TTS'}</p>`
-      : `<p class="small alert alert-warn" style="margin:8px 0 0;">Text fallback active: ${escapeHtml(res.tts?.error || 'TTS unavailable')}</p>`;
+      ? `<audio controls src="data:${escapeHtml(res.tts.mimeType)};base64,${res.tts.audioBase64}"></audio><p class="muted small" style="margin:6px 0 0;">${res.tts.cached ? 'Cached Deepgram WAV (Rp 0 extra)' : 'Generated via Deepgram Aura-2 TTS'}</p>`
+      : `<p class="alert alert-warn" style="margin:8px 0 0;">Text fallback active: ${escapeHtml(res.tts?.error || 'Audio unavailable.')}</p>`;
 
     resultEl.innerHTML = `
-      <div class="item-card">
-        <div class="detail-grid">
-          <div><dt>Cash received</dt><dd>${formatIDR(res.summary.cash_received)}</dd></div>
-          <div><dt>New credit</dt><dd>${formatIDR(res.summary.new_credit)}</dd></div>
-          <div><dt>Payments received</dt><dd>${formatIDR(res.summary.payments_received)}</dd></div>
-          <div><dt>Unresolved debt</dt><dd>${formatIDR(res.summary.total_unresolved_debt)}</dd></div>
-        </div>
-        <p class="small" style="margin:6px 0;">${boxHtml}</p>
-        <p class="small" style="margin:6px 0;"><strong>Spoken summary:</strong> ${escapeHtml(res.spoken_text)}</p>
+      <ul class="ruled-list">
+        <li><span>Cash received today</span><strong class="money money-md money-ok">${formatIDR(res.summary.cash_received)}</strong></li>
+        <li><span>New credit today</span><strong class="money money-md money-debt">${formatIDR(res.summary.new_credit)}</strong></li>
+        <li><span>Payments received</span><strong class="money money-md">${formatIDR(res.summary.payments_received)}</strong></li>
+        <li><span>Unresolved debt</span><strong class="money money-md money-danger">${formatIDR(res.summary.total_unresolved_debt)}</strong></li>
+        <li><span>Low-stock items</span><strong>${res.summary.low_stock_items.length}</strong></li>
+      </ul>
+      ${boxProof}
+      <div class="source-box">
+        <span class="source-label">Spoken summary</span>
+        <p style="margin:0;font-size:14px;">${escapeHtml(res.spoken_text)}</p>
         ${audioHtml}
       </div>
     `;
+    setStep(4);
     await loadState();
   } catch (err) {
     showAlert(statusEl, err.message, 'error');
     resultEl.innerHTML = '';
   } finally {
     $('btn-close-day').disabled = false;
+    $('btn-close-day').textContent = 'Close the day';
   }
 }
 
@@ -454,7 +570,7 @@ async function toggleRecording() {
   }
 
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    showAlert(micErr, 'Microphone recording is not supported in this browser. Please use the text input below.', 'warn');
+    showAlert(micErr, 'Microphone recording is not supported here. Type or edit the transaction below.', 'warn');
     return;
   }
 
@@ -477,8 +593,8 @@ async function toggleRecording() {
     recorder.onstop = async () => {
       clearInterval(state.recordInterval);
       stream.getTracks().forEach((t) => t.stop());
-      btn.classList.remove('recording');
-      label.textContent = 'Hold or Tap to Speak (max 25s)';
+      btn.classList.remove('is-recording');
+      label.textContent = 'Tap to speak (Indonesian)';
       timer.textContent = 'Transcribing via Deepgram...';
 
       const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
@@ -493,24 +609,23 @@ async function toggleRecording() {
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          showAlert(micErr, `${data.error || 'Voice transcription failed'}. You can type or edit the text directly below.`, 'warn');
+          showAlert(micErr, `${data.error || 'Voice transcription failed'}. Use the text fallback below.`, 'warn');
           timer.textContent = '';
           return;
         }
         $('tx-input').value = data.transcript;
-        timer.textContent = data.transcript ? 'Transcript ready — review then click Extract.' : 'No speech detected. Try again or type below.';
-        if (data.transcript) {
-          await runExtract();
-        }
+        timer.textContent = data.transcript ? 'Transcript ready — review below.' : 'No speech detected. Try again or type below.';
+        if (data.transcript) await runExtract();
       } catch (err) {
-        showAlert(micErr, `Voice upload error: ${err.message}. Use text input below.`, 'warn');
+        showAlert(micErr, `Voice upload error: ${err.message}. Use the text fallback below.`, 'warn');
         timer.textContent = '';
       }
     };
 
     recorder.start();
-    btn.classList.add('recording');
-    label.textContent = 'Stop Recording';
+    setStep(1);
+    btn.classList.add('is-recording');
+    label.textContent = 'Tap to stop recording';
     timer.textContent = `0s / ${MAX_RECORD_SECONDS}s`;
     state.recordInterval = setInterval(() => {
       state.recordSeconds += 1;
@@ -520,19 +635,31 @@ async function toggleRecording() {
       }
     }, 1000);
   } catch (err) {
-    showAlert(micErr, `Microphone permission denied or unavailable (${err.message}). Use text fallback below.`, 'warn');
+    showAlert(micErr, `Microphone permission denied or unavailable. Type or pick an example below.`, 'warn');
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
 
+  document.querySelectorAll('#stepper .step-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setStep(Number(btn.dataset.step), { scroll: true }));
+  });
+
   $('btn-record').addEventListener('click', toggleRecording);
   $('btn-extract').addEventListener('click', () => runExtract());
   $('btn-confirm-save').addEventListener('click', confirmAndSave);
+  $('btn-edit-transcript').addEventListener('click', () => {
+    $('confirm-card').classList.add('hidden');
+    state.currentProposal = null;
+    setStep(1, { scroll: true });
+    $('tx-input').focus();
+  });
   $('btn-cancel-confirm').addEventListener('click', () => {
     $('confirm-card').classList.add('hidden');
     state.currentProposal = null;
+    showAlert($('tx-status'), 'Transaction rejected. Nothing was saved to the ledger.', 'warn');
+    setStep(1);
   });
   $('btn-clear-tx').addEventListener('click', () => {
     $('tx-input').value = '';
@@ -567,25 +694,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('btn-draft-reminder').addEventListener('click', async () => {
     const customerId = $('debtor-select').value;
+    const statusEl = $('reminder-status');
+    hideAlert(statusEl);
     $('btn-draft-reminder').disabled = true;
+    $('btn-draft-reminder').textContent = 'Drafting...';
     try {
       await api('/api/reminders/draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customerId }),
       });
+      setStep(5);
       await loadState();
+      showAlert(statusEl, 'Draft ready — not sent. Review, edit, approve, or reject below.', 'info');
     } catch (err) {
-      alert(err.message);
+      showAlert(statusEl, err.message, 'error');
     } finally {
       $('btn-draft-reminder').disabled = false;
+      $('btn-draft-reminder').textContent = 'Draft reminder';
     }
   });
 
   $('btn-refresh').addEventListener('click', () => loadState(true));
   $('btn-reset-demo').addEventListener('click', async () => {
-    if (!confirm('Reset all synthetic demo data back to the initial state?')) return;
+    if (!confirm('Reset all synthetic demo data back to the clean baseline?')) return;
     $('btn-reset-demo').disabled = true;
+    $('btn-reset-demo').textContent = 'Resetting...';
     try {
       const res = await api('/api/demo/reset', {
         method: 'POST',
@@ -593,22 +727,31 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({}),
       });
       renderState(res.state);
-      const pc = res.pinecone_sync?.usedPinecone
-        ? `Pinecone synced (${res.pinecone_sync.upserted} notes).`
-        : `Pinecone fallback: ${res.pinecone_sync?.error || 'skipped'}`;
-      showAlert($('tx-status'), `Demo data reset. ${pc}`, 'ok');
+      $('confirm-card').classList.add('hidden');
+      $('clarification-card').classList.add('hidden');
+      $('memory-result').innerHTML = '<p class="empty-state">Tap a question above to inspect overdue debts, stock levels, or customer history with TX source IDs.</p>';
+      $('closing-result').innerHTML = '<p class="empty-state">No closing report generated yet. Tap <strong>Close the day</strong> to save today’s report to Box.</p>';
+      hideAlert($('reminder-status'));
+      state.visitedSteps = new Set([1]);
+      setStep(1);
+      showAlert($('tx-status'), 'Demo data reset to clean baseline.', 'ok');
     } catch (err) {
       showAlert($('tx-status'), `Reset failed: ${err.message}`, 'error');
     } finally {
       $('btn-reset-demo').disabled = false;
+      $('btn-reset-demo').textContent = 'Reset demo data';
     }
   });
 
-  document.querySelectorAll('.tab').forEach((tab) => {
+  document.querySelectorAll('.tab-btn').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach((t) => {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+      });
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
       tab.classList.add('active');
+      tab.setAttribute('aria-selected', 'true');
       $(`tab-${tab.dataset.tab}`).classList.remove('hidden');
     });
   });
