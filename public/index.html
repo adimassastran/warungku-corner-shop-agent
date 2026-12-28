@@ -1,341 +1,298 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WarungKu — Corner Shop Agent</title>
+  <title>WarungKu — Buku Kas Hidup</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- 1. Calm Shop Identity & Simple Indonesian Summary -->
   <header class="wk-header">
     <div class="container">
-      <div class="header-row">
-        <div class="header-brand">
-          <span class="eyebrow">Fly.io Hack-mas 2026 &middot; Sprite Agent</span>
-          <h1>WarungKu — Corner Shop Agent</h1>
-          <p class="pitch">A voice-first agent for small shops that still run on memory, notebooks, and informal customer credit.</p>
-          <p class="context-line">In Indonesia, these shops are called <em>warung</em>. Demo shop: <strong id="shop-name">Warung Ibu Sari</strong>.</p>
-        </div>
-        <div class="header-badges" id="header-connector-badges" aria-label="Connector status">
-          <span class="badge">Deepgram &middot; Checking</span>
-          <span class="badge">Pinecone &middot; Checking</span>
-          <span class="badge">Box &middot; Checking</span>
-        </div>
-      </div>
-
-      <nav class="stepper-wrap" aria-label="Demo journey steps">
-        <ol class="stepper" id="stepper">
-          <li>
-            <button type="button" class="step-btn is-current" data-step="1" aria-current="step">
-              <span class="step-dot" aria-hidden="true">1</span>
-              <span class="step-label">Speak</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="2">
-              <span class="step-dot" aria-hidden="true">2</span>
-              <span class="step-label">Confirm</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="3">
-              <span class="step-dot" aria-hidden="true">3</span>
-              <span class="step-label">Ask Memory</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="4">
-              <span class="step-dot" aria-hidden="true">4</span>
-              <span class="step-label">Close Day</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="5">
-              <span class="step-dot" aria-hidden="true">5</span>
-              <span class="step-label">Approve Reminder</span>
-            </button>
-          </li>
-        </ol>
-      </nav>
+      <p class="brand-kicker">WarungKu &middot; Buku Kas Hidup</p>
+      <h1 id="shop-name">Warung Ibu Sari</h1>
+      <p class="summary-sentence" id="daily-summary-line" aria-live="polite">
+        Hari ini: uang masuk Rp 34.000 &middot; total utang Rp 86.000 &middot; <span class="overdue-note">2 utang lebih dari seminggu</span>
+      </p>
     </div>
   </header>
 
-  <main class="container workspace">
-    <!-- Left column (58%): Golden Path Story -->
-    <div class="col-story">
-      <!-- Step 1: Voice Capture -->
-      <section class="card is-active-step" id="section-step-1" aria-labelledby="heading-step-1">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num" aria-hidden="true">1</span>
-            <div>
-              <h2 id="heading-step-1">Record a transaction</h2>
-              <p class="card-subtitle">Speak in Indonesian or type below. Nothing is saved until you confirm.</p>
-            </div>
-          </div>
+  <main class="container flow">
+    <!-- 2. One Large Primary Action: Catat penjualan / utang -->
+    <section class="card card-primary" aria-labelledby="heading-capture">
+      <h2 id="heading-capture" class="sr-only">Catat penjualan atau utang</h2>
+
+      <button id="btn-record" class="btn btn-voice-cta" type="button" aria-label="Catat penjualan atau utang dengan suara, maksimal 25 detik">
+        <span class="waveform" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </span>
+        <span class="voice-cta-text">
+          <span id="record-label">Catat penjualan / utang</span>
+          <span class="mic-sub" id="record-sub">Tekan lalu bicara &middot; maksimal 25 detik</span>
+        </span>
+      </button>
+
+      <p class="privacy-lines">
+        Belum masuk buku sebelum Ibu/Bapak setuju.<br />
+        Pengingat tidak pernah dikirim tanpa persetujuan.
+      </p>
+
+      <div id="mic-error" class="alert alert-warn hidden" role="alert" aria-live="polite"></div>
+
+      <div class="secondary-action-row">
+        <button id="btn-toggle-type" class="btn btn-text" type="button" aria-expanded="false" aria-controls="type-drawer">
+          Tulis saja
+        </button>
+        <span id="record-timer" class="muted small" aria-live="polite"></span>
+      </div>
+
+      <!-- Editable transcript / text fallback (progressive disclosure) -->
+      <div id="type-drawer" class="stack hidden">
+        <div>
+          <label class="field-label" for="tx-input">Tulisan dari suara — bisa diperbaiki</label>
+          <textarea id="tx-input" rows="2" placeholder="Contoh: Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang."></textarea>
         </div>
 
         <div class="example-box">
           <p class="example-id">“Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.”</p>
-          <p class="example-en">Subtitle: “Budi took 5 kg of rice, paid 30,000, the rest is credit.”</p>
+          <p class="example-en">Budi took 5 kg of rice, paid 30,000, the rest is credit.</p>
         </div>
 
-        <div class="voice-row">
-          <button id="btn-record" class="btn btn-mic" type="button" aria-label="Record voice transaction up to 25 seconds">
-            <span class="waveform" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </span>
-            <span id="record-label">Tap to speak (Indonesian)</span>
-          </button>
-          <div class="voice-meta">
-            <span>Up to 25 seconds &middot; Deepgram STT</span>
-            <span id="record-timer" aria-live="polite"></span>
-          </div>
-        </div>
-
-        <div id="mic-error" class="alert alert-warn hidden" role="alert" aria-live="polite"></div>
-
-        <div>
-          <label class="field-label" for="tx-input">Editable transcript / text fallback</label>
-          <textarea id="tx-input" rows="2" placeholder="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang."></textarea>
-        </div>
-
-        <div class="chips" aria-label="Quick demo examples">
+        <div class="chips" aria-label="Contoh kalimat">
           <button class="chip" type="button" data-tx="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.">
-            Budi: 5 kg rice, paid 30k
-          </button>
-          <button class="chip" type="button" data-tx="Siti Aminah beli minyak 2 liter, bayar tunai 36 ribu.">
-            Cash sale: 2 L oil
+            Budi: 5 kg beras, bayar 30 rb
           </button>
           <button class="chip" type="button" data-tx="Pak Hendra bayar utang 20 ribu.">
-            Debt payment: 20k
-          </button>
-          <button class="chip" type="button" data-tx="Tambah stok beras 10 kilo dari agen.">
-            Restock: +10 kg rice
-          </button>
-          <button class="chip chip-test" type="button" data-tx="Siti ambil gula 1 kilo, bayar 10 ribu, sisanya utang.">
-            Test ambiguous: “Siti”
-          </button>
-          <button class="chip chip-test" type="button" data-tx="Budi bayar utang.">
-            Test missing amount
+            Pak Hendra bayar utang 20 rb
           </button>
         </div>
 
         <div class="actions actions-stretch">
-          <button id="btn-extract" class="btn btn-primary" type="button">Review transaction</button>
-          <button id="btn-clear-tx" class="btn btn-secondary" type="button">Clear</button>
+          <button id="btn-extract" class="btn btn-primary" type="button">Periksa dulu</button>
+          <button id="btn-clear-tx" class="btn btn-secondary" type="button">Hapus</button>
         </div>
+      </div>
 
-        <div id="tx-status" class="alert hidden" role="status" aria-live="polite"></div>
-      </section>
+      <div id="tx-status" class="alert hidden" role="status" aria-live="polite"></div>
+    </section>
 
-      <!-- Step 2: Clarification / Confirmation Card -->
-      <section class="card card-clarify hidden" id="clarification-card" aria-live="polite">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num step-badge-turmeric" aria-hidden="true">?</span>
-            <div>
-              <h2>One quick question before saving</h2>
-              <p class="card-subtitle" id="clarification-question"></p>
-            </div>
-          </div>
+    <!-- 3. Three Quiet Shortcuts -->
+    <nav class="shortcuts" aria-label="Pintasan catatan warung">
+      <button id="shortcut-debt" class="shortcut-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+        <span>Siapa yang masih utang?</span>
+      </button>
+      <button id="shortcut-stock" class="shortcut-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>
+        </svg>
+        <span>Stok apa yang hampir habis?</span>
+      </button>
+      <button id="shortcut-close" class="shortcut-btn" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>
+        </svg>
+        <span>Tutup hari ini</span>
+      </button>
+    </nav>
+
+    <!-- Progressive Disclosure: Clarification -->
+    <section class="card card-clarify hidden" id="clarification-card" aria-live="polite">
+      <div class="card-head">
+        <div>
+          <h2>Ada satu hal yang perlu dipastikan</h2>
+          <p class="card-hint" id="clarification-question"></p>
         </div>
-        <div id="clarification-candidates" class="chips"></div>
-        <div id="clarification-amount-box" class="inline-form hidden">
-          <label class="sr-only" for="clarification-amount">Amount in Rupiah</label>
-          <input id="clarification-amount" type="number" min="100" step="500" placeholder="Amount in Rp (e.g. 15000)" />
-          <button id="btn-apply-amount" class="btn btn-primary" type="button">Apply amount</button>
+      </div>
+      <div id="clarification-candidates" class="chips"></div>
+      <div id="clarification-amount-box" class="inline-form hidden">
+        <label class="sr-only" for="clarification-amount">Nominal dalam Rupiah</label>
+        <input id="clarification-amount" type="number" min="100" step="500" placeholder="Nominal Rp (mis. 15000)" />
+        <button id="btn-apply-amount" class="btn btn-primary" type="button">Pakai nominal</button>
+      </div>
+    </section>
+
+    <!-- Progressive Disclosure: Confirmation Card -->
+    <section class="card card-confirm hidden" id="confirm-card" aria-labelledby="heading-confirm" aria-live="polite" tabindex="-1">
+      <div class="card-head">
+        <div>
+          <h2 id="heading-confirm">Periksa dulu sebelum masuk buku</h2>
+          <p class="card-hint">Belum tercatat sebelum Ibu/Bapak tekan simpan.</p>
         </div>
-      </section>
+        <span class="badge badge-warn" id="confirm-type">PENJUALAN</span>
+      </div>
 
-      <section class="card card-confirm hidden" id="confirm-card" aria-labelledby="heading-confirm" aria-live="polite" tabindex="-1">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num step-badge-turmeric" aria-hidden="true">2</span>
-            <div>
-              <h2 id="heading-confirm">Confirm before saving</h2>
-              <p class="card-subtitle">Check the amounts and source text. Nothing is written until you confirm.</p>
-            </div>
-          </div>
-          <span class="badge badge-warn" id="confirm-type">SALE</span>
+      <div class="money-grid" id="confirm-money"></div>
+      <dl class="meta-rows" id="confirm-meta"></dl>
+
+      <div class="source-box">
+        <span class="source-label">Kalimat asli yang dicatat</span>
+        <q id="confirm-source"></q>
+        <p class="muted small" id="confirm-calc" style="margin:6px 0 0;"></p>
+      </div>
+
+      <div class="actions actions-stretch">
+        <button id="btn-confirm-save" class="btn btn-primary" type="button">Setuju &amp; simpan</button>
+        <button id="btn-edit-transcript" class="btn btn-secondary" type="button">Perbaiki tulisan</button>
+        <button id="btn-cancel-confirm" class="btn btn-danger-quiet" type="button">Batal</button>
+      </div>
+    </section>
+
+    <!-- Progressive Disclosure: Tanya Catatan Warung -->
+    <section class="card hidden" id="memory-card" aria-labelledby="heading-memory" tabindex="-1">
+      <div class="card-head">
+        <div>
+          <h2 id="heading-memory">Tanya catatan warung</h2>
+          <p class="card-hint">Angka selalu diambil dari buku catatan utama.</p>
         </div>
+      </div>
 
-        <div class="money-grid" id="confirm-money"></div>
+      <div class="inline-form">
+        <label class="sr-only" for="memory-input">Pertanyaan untuk catatan warung</label>
+        <input id="memory-input" type="text" placeholder="Siapa saja yang utangnya lebih dari seminggu?" />
+        <button id="btn-query" class="btn btn-primary" type="button">Tanya</button>
+      </div>
 
-        <dl class="meta-rows" id="confirm-meta"></dl>
+      <div id="memory-status" class="alert hidden" role="alert" aria-live="polite"></div>
+      <div id="memory-result" class="stack" aria-live="polite"></div>
+    </section>
 
-        <div class="source-box">
-          <span class="source-label">Original source text preserved</span>
-          <q id="confirm-source"></q>
-          <p class="muted small" id="confirm-calc" style="margin:6px 0 0;"></p>
+    <!-- Progressive Disclosure: Ringkasan Hari Ini -->
+    <section class="card hidden" id="closing-card" aria-labelledby="heading-closing" tabindex="-1">
+      <div class="card-head">
+        <div>
+          <h2 id="heading-closing">Ringkasan hari ini</h2>
+          <p class="card-hint">Uang masuk, utang, stok menipis, dan salinan dokumen di Box.</p>
         </div>
+      </div>
 
-        <div class="actions actions-stretch">
-          <button id="btn-confirm-save" class="btn btn-primary" type="button">Confirm and save</button>
-          <button id="btn-edit-transcript" class="btn btn-secondary" type="button">Edit transcript</button>
-          <button id="btn-cancel-confirm" class="btn btn-danger-quiet" type="button">Reject</button>
+      <div id="closing-status" class="alert hidden" role="alert" aria-live="polite"></div>
+      <div id="closing-result" class="stack" aria-live="polite"></div>
+
+      <div class="actions">
+        <button id="btn-close-day" class="btn btn-secondary" type="button">Buat ringkasan hari ini</button>
+        <button id="btn-open-reminder" class="btn btn-primary" type="button">Buat pengingat utang</button>
+      </div>
+    </section>
+
+    <!-- Progressive Disclosure: Buat Pengingat Utang -->
+    <section class="card hidden" id="reminder-card" aria-labelledby="heading-reminder" tabindex="-1">
+      <div class="card-head">
+        <div>
+          <h2 id="heading-reminder">Buat pengingat utang</h2>
+          <p class="card-hint">Pengingat tidak pernah dikirim tanpa persetujuan.</p>
         </div>
-      </section>
+        <span class="badge badge-warn">Draf — belum dikirim</span>
+      </div>
 
-      <!-- Step 3: Ask Shop Memory -->
-      <section class="card" id="section-step-3" aria-labelledby="heading-step-3">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num" aria-hidden="true">3</span>
-            <div>
-              <h2 id="heading-step-3">Ask shop memory</h2>
-              <p class="card-subtitle">Who has owed money for more than a week?</p>
-            </div>
-          </div>
+      <div class="inline-form">
+        <label class="sr-only" for="debtor-select">Pilih pelanggan</label>
+        <select id="debtor-select"></select>
+        <button id="btn-draft-reminder" class="btn btn-primary" type="button">Buat draf</button>
+      </div>
+
+      <div id="reminder-status" class="alert hidden" role="status" aria-live="polite"></div>
+      <div id="reminder-list" class="stack" aria-live="polite"></div>
+    </section>
+
+    <!-- Collapsible Catatan Terakhir -->
+    <details class="disclosure" id="ledger-details">
+      <summary>Catatan terakhir</summary>
+      <div class="disclosure-body">
+        <div class="tabs" role="tablist" aria-label="Pilihan catatan">
+          <button class="tab-btn active" data-tab="tx" role="tab" aria-selected="true" type="button">Terbaru</button>
+          <button class="tab-btn" data-tab="debts" role="tab" aria-selected="false" type="button">Utang</button>
+          <button class="tab-btn" data-tab="stock" role="tab" aria-selected="false" type="button">Stok</button>
         </div>
+        <div id="tab-tx" class="tab-panel"></div>
+        <div id="tab-debts" class="tab-panel hidden"></div>
+        <div id="tab-stock" class="tab-panel hidden"></div>
+      </div>
+    </details>
 
-        <p class="proof-line">Answered from local ledger + Pinecone memory. Money amounts come from the ledger.</p>
+    <!-- Quiet Powered-By Strip (clicking opens Judge Proof Details) -->
+    <button type="button" class="powered-strip" id="powered-strip" aria-controls="judge-proof">
+      <span>Didukung oleh</span>
+      <span class="powered-item" id="pw-deepgram">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+        </svg>
+        <span>Suara Deepgram</span>
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="pw-state">Memeriksa</span>
+      </span>
+      <span class="powered-item" id="pw-pinecone">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+        </svg>
+        <span>Ingatan Pinecone</span>
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="pw-state">Memeriksa</span>
+      </span>
+      <span class="powered-item" id="pw-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+        </svg>
+        <span>Laporan Box</span>
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="pw-state">Memeriksa</span>
+      </span>
+    </button>
 
-        <div class="inline-form">
-          <label class="sr-only" for="memory-input">Ask shop memory</label>
-          <input id="memory-input" type="text" placeholder="Siapa saja yang utangnya lebih dari seminggu?" />
-          <button id="btn-query" class="btn btn-primary" type="button">Ask memory</button>
-        </div>
+    <!-- Collapsible Judge Proof Details -->
+    <details class="disclosure" id="judge-proof">
+      <summary>Untuk juri / Bukti teknis</summary>
+      <div class="disclosure-body">
+        <p class="muted small" style="margin:0;">
+          Sprite: <strong id="proof-sprite">warungku-agent</strong> &middot; Fly.io Hack-mas 2026 &middot; safe to sleep when idle.
+        </p>
 
-        <div class="chips">
-          <button class="chip" type="button" data-q="Siapa saja yang utangnya lebih dari seminggu?">
-            Who owed &gt; 7 days? (ID)
-          </button>
-          <button class="chip" type="button" data-q="Which items are low on stock?">
-            Low-stock items?
-          </button>
-          <button class="chip" type="button" data-q="How much rice is left?">
-            How much rice is left?
-          </button>
-          <button class="chip" type="button" data-q="What did Budi buy last time?">
-            What did Budi buy?
-          </button>
-        </div>
-
-        <div id="memory-status" class="alert hidden" role="alert" aria-live="polite"></div>
-        <div id="memory-result" class="stack" aria-live="polite">
-          <p class="empty-state">Tap a question above to inspect overdue debts, stock levels, or customer history with TX source IDs.</p>
-        </div>
-      </section>
-
-      <!-- Step 4: Closing Report -->
-      <section class="card card-closing" id="section-step-4" aria-labelledby="heading-step-4" tabindex="-1">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num" aria-hidden="true">4</span>
-            <div>
-              <h2 id="heading-step-4">Daily closing report</h2>
-              <p class="card-subtitle">Turns today’s notebook into a Box document and a short spoken summary.</p>
-            </div>
-          </div>
-        </div>
-
-        <div class="actions">
-          <button id="btn-close-day" class="btn btn-primary" type="button">Close the day</button>
-        </div>
-
-        <div id="closing-status" class="alert hidden" role="alert" aria-live="polite"></div>
-        <div id="closing-result" class="stack" aria-live="polite">
-          <p class="empty-state">No closing report generated yet. Tap <strong>Close the day</strong> to save today’s report to Box.</p>
-        </div>
-      </section>
-
-      <!-- Step 5: Reminder Approval -->
-      <section class="card" id="section-step-5" aria-labelledby="heading-step-5" tabindex="-1">
-        <div class="card-head">
-          <div class="card-head-left">
-            <span class="step-badge-num step-badge-turmeric" aria-hidden="true">5</span>
-            <div>
-              <h2 id="heading-step-5">Reminder approval gate</h2>
-              <p class="card-subtitle">Polite Indonesian reminder draft. <strong>Never sent automatically.</strong></p>
-            </div>
-          </div>
-          <span class="badge badge-warn">Draft — not sent</span>
-        </div>
-
-        <div class="inline-form">
-          <label class="sr-only" for="debtor-select">Select debtor</label>
-          <select id="debtor-select"></select>
-          <button id="btn-draft-reminder" class="btn btn-primary" type="button">Draft reminder</button>
-        </div>
-
-        <div id="reminder-status" class="alert hidden" role="status" aria-live="polite"></div>
-        <div id="reminder-list" class="stack" aria-live="polite">
-          <p class="empty-state">No reminder draft yet. Select a customer and click <strong>Draft reminder</strong>.</p>
-        </div>
-      </section>
-    </div>
-
-    <!-- Right column (42%): Proof, KPIs, and Living Ledger Strip -->
-    <aside class="col-proof" aria-label="Proof and living ledger">
-      <section class="card card-proof" aria-labelledby="heading-proof">
-        <div class="card-head">
-          <div>
-            <h2 id="heading-proof">Safety &amp; proof</h2>
-            <p class="card-subtitle">Sprite: <strong id="proof-sprite">warungku-agent</strong> &middot; safe to sleep when idle</p>
-          </div>
-        </div>
-
-        <div class="chips" id="connector-badges" aria-label="Live connector status"></div>
+        <div class="chips" id="connector-badges" aria-label="Technical connector status"></div>
 
         <ul class="proof-list">
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> API keys stay outside the Sprite</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Synthetic demo data only</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Money answers cite source records</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Reminders require owner approval</li>
+          <li><span class="proof-check" aria-hidden="true">&#10003;</span> API keys stay outside the Sprite via Sprites connectors.</li>
+          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Synthetic demo data only — no real customer records.</li>
+          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Money answers cite deterministic TX source records and dates.</li>
+          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Reminder approval only marks <code>approved_demo_only</code> (<code>sent: false</code>).</li>
         </ul>
+
+        <div>
+          <span class="field-label">Evaluation &amp; test shortcuts</span>
+          <div class="chips">
+            <button class="chip" type="button" data-tx="Siti ambil gula 1 kilo, bayar 10 ribu, sisanya utang.">
+              Test ambiguous: “Siti”
+            </button>
+            <button class="chip" type="button" data-tx="Budi bayar utang.">
+              Test missing amount
+            </button>
+            <button class="chip" type="button" data-tx="Siti Aminah beli minyak 2 liter, bayar tunai 36 ribu.">
+              Cash sale: 2 L oil
+            </button>
+            <button class="chip" type="button" data-tx="Tambah stok beras 10 kilo dari agen.">
+              Restock: +10 kg rice
+            </button>
+          </div>
+        </div>
 
         <label class="toggle-row">
           <input type="checkbox" id="toggle-sim-fail" />
           <span>Simulate connector timeout / fallback</span>
         </label>
 
-        <div class="actions">
+        <div class="danger-zone">
           <button id="btn-refresh" class="btn btn-secondary btn-sm" type="button">Refresh status</button>
           <button id="btn-reset-demo" class="btn btn-danger-quiet btn-sm" type="button">Reset demo data</button>
         </div>
-      </section>
-
-      <section class="card" aria-labelledby="heading-snapshot">
-        <h2 id="heading-snapshot">Today’s snapshot</h2>
-        <div class="kpi-grid">
-          <div class="kpi-tile">
-            <span class="kpi-label">Cash today</span>
-            <span class="kpi-value money" id="kpi-cash">Rp 0</span>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">New credit</span>
-            <span class="kpi-value money money-debt" id="kpi-credit">Rp 0</span>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">Total owed</span>
-            <span class="kpi-value money" id="kpi-debt">Rp 0</span>
-          </div>
-          <div class="kpi-tile">
-            <span class="kpi-label">Debts &gt; 7 days</span>
-            <span class="kpi-value money money-danger" id="kpi-overdue">0</span>
-          </div>
-        </div>
-        <p class="muted small" style="margin:0;">Low-stock items: <strong id="kpi-lowstock">0</strong></p>
-      </section>
-
-      <section class="card" aria-labelledby="heading-ledger">
-        <h2 id="heading-ledger">Living ledger</h2>
-        <div class="tabs" role="tablist" aria-label="Ledger views">
-          <button class="tab-btn active" data-tab="tx" role="tab" aria-selected="true" type="button">Recent TX</button>
-          <button class="tab-btn" data-tab="debts" role="tab" aria-selected="false" type="button">Debts</button>
-          <button class="tab-btn" data-tab="stock" role="tab" aria-selected="false" type="button">Stock</button>
-        </div>
-        <div id="tab-tx" class="tab-panel"></div>
-        <div id="tab-debts" class="tab-panel hidden"></div>
-        <div id="tab-stock" class="tab-panel hidden"></div>
-      </section>
-    </aside>
+      </div>
+    </details>
   </main>
 
   <footer class="wk-footer">
     <div class="container">
-      WarungKu remembers the notebook, but the owner keeps the judgment. &middot; Buku Kas Hidup Design System
+      WarungKu mengingat catatan, tetapi pemilik tetap memegang keputusan.
     </div>
   </footer>
 
