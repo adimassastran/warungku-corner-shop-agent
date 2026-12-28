@@ -2,299 +2,376 @@
 <html lang="id">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#166534" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="WarungKu" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <title>WarungKu — Buku Kas Hidup</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- 1. Calm Shop Identity & Simple Indonesian Summary -->
-  <header class="wk-header">
-    <div class="container">
-      <p class="brand-kicker">WarungKu &middot; Buku Kas Hidup</p>
-      <h1 id="shop-name">Warung Ibu Sari</h1>
-      <p class="summary-sentence" id="daily-summary-line" aria-live="polite">
-        Hari ini: uang masuk Rp 34.000 &middot; total utang Rp 86.000 &middot; <span class="overdue-note">2 utang lebih dari seminggu</span>
-      </p>
+  <div class="app-shell">
+    <!-- Quiet Offline Banner -->
+    <div id="offline-banner" class="shell-banner shell-banner-offline hidden" role="status" aria-live="polite">
+      <span>Sedang offline. Rekam suara, ingatan, dan laporan Box butuh internet.</span>
     </div>
-  </header>
 
-  <main class="container flow">
-    <!-- 2. One Large Primary Action: Catat penjualan / utang -->
-    <section class="card card-primary" aria-labelledby="heading-capture">
-      <h2 id="heading-capture" class="sr-only">Catat penjualan atau utang</h2>
+    <!-- Quiet Dismissible Install Banner -->
+    <div id="install-banner" class="shell-banner shell-banner-install hidden" role="region" aria-label="Pasang aplikasi">
+      <span>Pasang WarungKu di layar utama</span>
+      <div class="install-actions">
+        <button id="btn-install-now" class="btn btn-primary btn-xs" type="button">Pasang</button>
+        <button id="btn-install-dismiss" class="btn btn-text btn-xs" type="button">Nanti</button>
+      </div>
+    </div>
 
-      <button id="btn-record" class="btn btn-voice-cta" type="button" aria-label="Catat penjualan atau utang dengan suara, maksimal 25 detik">
-        <span class="waveform" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
+    <!-- Top Bar -->
+    <header class="app-topbar">
+      <div class="app-brand">
+        <h1 class="shop-title" id="shop-name">Warung Ibu Sari</h1>
+        <p class="shop-date" id="today-date">WarungKu &middot; Buku Kas Hidup</p>
+      </div>
+      <span class="open-pill"><span class="open-dot" aria-hidden="true"></span>Buka</span>
+    </header>
+
+    <main class="app-main">
+      <!-- ==================== VIEW: HARI INI ==================== -->
+      <section id="view-home" class="view-panel" aria-label="Hari ini">
+        <!-- Large Money Anchor -->
+        <div class="money-anchor">
+          <p class="anchor-label">Uang masuk hari ini</p>
+          <p class="money money-hero" id="home-cash" aria-live="polite">Rp 34.000</p>
+          <p class="anchor-sub" id="home-sub-summary">
+            Total utang Rp 86.000 &middot; <strong>2 lewat seminggu</strong>
+          </p>
+        </div>
+
+        <!-- Quick Actions (Icon + short label) -->
+        <div class="quick-actions" role="group" aria-label="Aksi cepat">
+          <button id="qa-record" class="quick-btn quick-btn-primary" type="button">
+            <span class="quick-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+              </svg>
+            </span>
+            <span>Catat</span>
+          </button>
+          <button id="qa-debt" class="quick-btn" type="button">
+            <span class="quick-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+              </svg>
+            </span>
+            <span>Utang</span>
+          </button>
+          <button id="qa-stock" class="quick-btn" type="button">
+            <span class="quick-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>
+              </svg>
+            </span>
+            <span>Stok</span>
+          </button>
+        </div>
+
+        <!-- One Useful Owner Insight Card -->
+        <div id="home-insight-card" class="card card-insight">
+          <p class="insight-copy" id="home-insight-text">
+            2 pelanggan utangnya lebih dari seminggu. Mau dibuatkan pengingat?
+          </p>
+          <div class="actions">
+            <button id="btn-insight-remind" class="btn btn-primary btn-xs" type="button">Buat pengingat</button>
+          </div>
+        </div>
+
+        <!-- Recent Ledger Rows -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Catatan terakhir</h2>
+            <button id="btn-see-all-tx" class="btn btn-text btn-xs" type="button">Lihat semua</button>
+          </div>
+          <ul id="home-recent-list" class="row-list"></ul>
+        </div>
+
+        <!-- Quiet Closing Shortcut -->
+        <button id="btn-home-close" class="btn btn-secondary btn-full" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>
+          </svg>
+          <span>Tutup hari ini</span>
+        </button>
+      </section>
+
+      <!-- ==================== VIEW: CATATAN (Ledger + Memory + Closing) ==================== -->
+      <section id="view-notes" class="view-panel hidden" aria-label="Catatan dan ringkasan">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Tanya catatan warung</h2>
+              <p class="card-hint">Angka selalu berasal dari buku catatan utama.</p>
+            </div>
+          </div>
+          <div class="inline-form">
+            <label class="sr-only" for="memory-input">Pertanyaan</label>
+            <input id="memory-input" type="text" placeholder="Siapa yang utangnya lebih dari seminggu?" />
+            <button id="btn-query" class="btn btn-primary" type="button">Tanya</button>
+          </div>
+          <div class="chips">
+            <button class="chip" type="button" data-q="Siapa saja yang utangnya lebih dari seminggu?">Utang &gt; seminggu</button>
+            <button class="chip" type="button" data-q="What did Budi buy last time?">Belanja Budi terakhir</button>
+          </div>
+          <div id="memory-status" class="alert hidden" role="alert" aria-live="polite"></div>
+          <div id="memory-result" class="stack" aria-live="polite"></div>
+        </div>
+
+        <div class="card card-strong" id="closing-card">
+          <div class="card-head">
+            <div>
+              <h2>Ringkasan hari ini</h2>
+              <p class="card-hint">Uang masuk, utang, stok menipis, &amp; laporan Box.</p>
+            </div>
+          </div>
+          <button id="btn-close-day" class="btn btn-primary btn-full" type="button">Buat ringkasan hari ini</button>
+          <div id="closing-status" class="alert hidden" role="alert" aria-live="polite"></div>
+          <div id="closing-result" class="stack" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <h2>Terbaru</h2>
+          <ul id="notes-tx-list" class="row-list"></ul>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: UTANG (Debts + Approval-Gated Reminder) ==================== -->
+      <section id="view-debts" class="view-panel hidden" aria-label="Utang pelanggan">
+        <div class="card">
+          <div class="card-head">
+            <h2>Daftar utang</h2>
+            <span class="badge badge-warn" id="debts-overdue-badge">2 &gt; seminggu</span>
+          </div>
+          <ul id="debts-list" class="row-list"></ul>
+        </div>
+
+        <div class="card card-strong" id="reminder-card">
+          <div class="card-head">
+            <div>
+              <h2>Buat pengingat utang</h2>
+              <p class="card-hint">Pengingat tidak pernah dikirim tanpa persetujuan.</p>
+            </div>
+            <span class="badge badge-warn">Draf — belum dikirim</span>
+          </div>
+          <div class="inline-form">
+            <label class="sr-only" for="debtor-select">Pilih pelanggan</label>
+            <select id="debtor-select"></select>
+            <button id="btn-draft-reminder" class="btn btn-primary" type="button">Buat draf</button>
+          </div>
+          <div id="reminder-status" class="alert hidden" role="status" aria-live="polite"></div>
+          <div id="reminder-list" class="stack" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: STOK ==================== -->
+      <section id="view-stock" class="view-panel hidden" aria-label="Stok barang">
+        <div class="card">
+          <div class="card-head">
+            <h2>Stok barang</h2>
+            <span class="badge badge-warn" id="stock-low-badge">3 menipis</span>
+          </div>
+          <ul id="stock-list" class="row-list"></ul>
+          <button id="btn-quick-restock" class="btn btn-secondary btn-full" type="button">Catat stok masuk</button>
+        </div>
+      </section>
+
+      <!-- Quiet Powered-By Strip (always accessible, opens Judge Proof) -->
+      <button type="button" class="powered-strip" id="powered-strip" aria-controls="judge-proof">
+        <span>Didukung oleh</span>
+        <span class="powered-item" id="pw-deepgram">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+          </svg>
+          <span>Suara Deepgram</span>
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="pw-state">…</span>
         </span>
-        <span class="voice-cta-text">
-          <span id="record-label">Catat penjualan / utang</span>
-          <span class="mic-sub" id="record-sub">Tekan lalu bicara &middot; maksimal 25 detik</span>
+        <span class="powered-item" id="pw-pinecone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+          </svg>
+          <span>Ingatan Pinecone</span>
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="pw-state">…</span>
+        </span>
+        <span class="powered-item" id="pw-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+          </svg>
+          <span>Laporan Box</span>
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="pw-state">…</span>
         </span>
       </button>
+
+      <!-- Collapsed Judge Proof Details -->
+      <details class="disclosure" id="judge-proof">
+        <summary>Untuk juri / Bukti teknis</summary>
+        <div class="disclosure-body">
+          <p class="muted small" style="margin:0;">
+            Sprite: <strong id="proof-sprite">warungku-agent</strong> &middot; Fly.io Hack-mas 2026 &middot; safe to sleep when idle.
+          </p>
+          <div class="chips" id="connector-badges" aria-label="Status konektor teknis"></div>
+          <ul class="proof-list">
+            <li>&#10003; API keys stay outside the Sprite via Sprites connectors.</li>
+            <li>&#10003; Synthetic demo data only — no real customer data.</li>
+            <li>&#10003; Money answers cite deterministic TX source records.</li>
+            <li>&#10003; Reminders require owner approval (<code>sent: false</code>).</li>
+          </ul>
+          <div>
+            <span class="field-label">Test shortcuts</span>
+            <div class="chips">
+              <button class="chip" type="button" data-tx="Siti ambil gula 1 kilo, bayar 10 ribu, sisanya utang.">Ambiguous “Siti”</button>
+              <button class="chip" type="button" data-tx="Budi bayar utang.">Missing amount</button>
+              <button class="chip" type="button" data-tx="Siti Aminah beli minyak 2 liter, bayar tunai 36 ribu.">Cash: 2 L oil</button>
+              <button class="chip" type="button" data-tx="Tambah stok beras 10 kilo dari agen.">Restock +10 kg</button>
+            </div>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="toggle-sim-fail" />
+            <span>Simulate connector timeout / fallback</span>
+          </label>
+          <div class="danger-zone">
+            <button id="btn-refresh" class="btn btn-secondary btn-xs" type="button">Refresh status</button>
+            <button id="btn-reset-demo" class="btn btn-danger-quiet btn-xs" type="button">Reset demo data</button>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <!-- Sticky Bottom Navigation (labels always visible) -->
+    <nav class="bottom-nav" aria-label="Navigasi utama">
+      <button type="button" class="nav-item is-active" data-view="home" aria-current="page">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+        </svg>
+        <span>Hari ini</span>
+      </button>
+      <button type="button" class="nav-item" data-view="notes">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>
+        </svg>
+        <span>Catatan</span>
+      </button>
+      <div class="nav-mic-wrap">
+        <button type="button" class="nav-mic" id="nav-mic-btn" aria-label="Catat penjualan atau utang dengan suara">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+          </svg>
+        </button>
+        <span class="nav-mic-label">Catat</span>
+      </div>
+      <button type="button" class="nav-item" data-view="debts">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+        <span>Utang</span>
+      </button>
+      <button type="button" class="nav-item" data-view="stock">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>
+        </svg>
+        <span>Stok</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== FOCUSED VOICE CAPTURE SHEET ==================== -->
+  <div id="voice-sheet-backdrop" class="voice-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="voice-sheet">
+      <div class="sheet-head">
+        <h2 id="sheet-title">Catat penjualan atau utang</h2>
+        <button id="btn-close-sheet" class="sheet-close" type="button">Tutup</button>
+      </div>
+
+      <div id="wave-stage" class="wave-stage">
+        <div class="wave-bars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <span id="record-timer" class="muted small" aria-live="polite">Tekan tombol suara &middot; maksimal 25 detik</span>
+      </div>
+
+      <div>
+        <label class="field-label" for="tx-input">Tulisan dari suara — bisa diperbaiki</label>
+        <textarea id="tx-input" class="transcript-hero" rows="3" placeholder="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang."></textarea>
+      </div>
+
+      <div class="example-box">
+        <p class="example-id">“Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.”</p>
+        <p class="example-en">Budi took 5 kg of rice, paid 30,000, the rest is credit.</p>
+      </div>
+
+      <div class="chips">
+        <button class="chip" type="button" data-tx="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.">Budi: 5 kg beras, bayar 30 rb</button>
+        <button class="chip" type="button" data-tx="Pak Hendra bayar utang 20 ribu.">Pak Hendra bayar 20 rb</button>
+      </div>
+
+      <div id="mic-error" class="alert alert-warn hidden" role="alert" aria-live="polite"></div>
+      <div id="tx-status" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <!-- Clarification inside sheet -->
+      <div id="clarification-card" class="card card-clarify hidden" aria-live="polite">
+        <h2 style="font-size:15px;">Perlu dipastikan dulu</h2>
+        <p id="clarification-question" class="card-hint" style="color:var(--wk-ink);"></p>
+        <div id="clarification-candidates" class="chips"></div>
+        <div id="clarification-amount-box" class="inline-form hidden">
+          <label class="sr-only" for="clarification-amount">Nominal Rp</label>
+          <input id="clarification-amount" type="number" min="100" step="500" placeholder="Nominal Rp" />
+          <button id="btn-apply-amount" class="btn btn-primary btn-xs" type="button">Pakai</button>
+        </div>
+      </div>
+
+      <!-- Confirmation inside sheet -->
+      <div id="confirm-card" class="card card-confirm hidden" aria-live="polite">
+        <div class="card-head">
+          <h2 style="font-size:16px;">Periksa dulu sebelum masuk buku</h2>
+          <span class="badge badge-warn" id="confirm-type">PENJUALAN</span>
+        </div>
+        <div class="money-grid" id="confirm-money"></div>
+        <div class="source-box">
+          <span class="source-label">Kalimat asli</span>
+          <q id="confirm-source"></q>
+          <p id="confirm-meta-line" class="muted small" style="margin:6px 0 0;"></p>
+        </div>
+        <div class="actions actions-grow">
+          <button id="btn-confirm-save" class="btn btn-primary" type="button">Setuju &amp; simpan</button>
+          <button id="btn-edit-transcript" class="btn btn-secondary" type="button">Ubah</button>
+          <button id="btn-cancel-confirm" class="btn btn-danger-quiet" type="button">Batal</button>
+        </div>
+      </div>
+
+      <div class="voice-controls-row">
+        <button id="btn-record" class="voice-sheet-mic" type="button" aria-label="Tekan lalu bicara">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+          </svg>
+        </button>
+        <span id="record-label" class="small" style="font-weight:700;">Tekan lalu bicara</span>
+      </div>
+
+      <div class="actions actions-grow">
+        <button id="btn-extract" class="btn btn-primary" type="button">Periksa dulu</button>
+        <button id="btn-type-focus" class="btn btn-secondary" type="button">Tulis saja</button>
+      </div>
 
       <p class="privacy-lines">
         Belum masuk buku sebelum Ibu/Bapak setuju.<br />
         Pengingat tidak pernah dikirim tanpa persetujuan.
       </p>
-
-      <div id="mic-error" class="alert alert-warn hidden" role="alert" aria-live="polite"></div>
-
-      <div class="secondary-action-row">
-        <button id="btn-toggle-type" class="btn btn-text" type="button" aria-expanded="false" aria-controls="type-drawer">
-          Tulis saja
-        </button>
-        <span id="record-timer" class="muted small" aria-live="polite"></span>
-      </div>
-
-      <!-- Editable transcript / text fallback (progressive disclosure) -->
-      <div id="type-drawer" class="stack hidden">
-        <div>
-          <label class="field-label" for="tx-input">Tulisan dari suara — bisa diperbaiki</label>
-          <textarea id="tx-input" rows="2" placeholder="Contoh: Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang."></textarea>
-        </div>
-
-        <div class="example-box">
-          <p class="example-id">“Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.”</p>
-          <p class="example-en">Budi took 5 kg of rice, paid 30,000, the rest is credit.</p>
-        </div>
-
-        <div class="chips" aria-label="Contoh kalimat">
-          <button class="chip" type="button" data-tx="Budi ambil beras lima kilo, bayar tiga puluh ribu, sisanya utang.">
-            Budi: 5 kg beras, bayar 30 rb
-          </button>
-          <button class="chip" type="button" data-tx="Pak Hendra bayar utang 20 ribu.">
-            Pak Hendra bayar utang 20 rb
-          </button>
-        </div>
-
-        <div class="actions actions-stretch">
-          <button id="btn-extract" class="btn btn-primary" type="button">Periksa dulu</button>
-          <button id="btn-clear-tx" class="btn btn-secondary" type="button">Hapus</button>
-        </div>
-      </div>
-
-      <div id="tx-status" class="alert hidden" role="status" aria-live="polite"></div>
-    </section>
-
-    <!-- 3. Three Quiet Shortcuts -->
-    <nav class="shortcuts" aria-label="Pintasan catatan warung">
-      <button id="shortcut-debt" class="shortcut-btn" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
-        </svg>
-        <span>Siapa yang masih utang?</span>
-      </button>
-      <button id="shortcut-stock" class="shortcut-btn" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>
-        </svg>
-        <span>Stok apa yang hampir habis?</span>
-      </button>
-      <button id="shortcut-close" class="shortcut-btn" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>
-        </svg>
-        <span>Tutup hari ini</span>
-      </button>
-    </nav>
-
-    <!-- Progressive Disclosure: Clarification -->
-    <section class="card card-clarify hidden" id="clarification-card" aria-live="polite">
-      <div class="card-head">
-        <div>
-          <h2>Ada satu hal yang perlu dipastikan</h2>
-          <p class="card-hint" id="clarification-question"></p>
-        </div>
-      </div>
-      <div id="clarification-candidates" class="chips"></div>
-      <div id="clarification-amount-box" class="inline-form hidden">
-        <label class="sr-only" for="clarification-amount">Nominal dalam Rupiah</label>
-        <input id="clarification-amount" type="number" min="100" step="500" placeholder="Nominal Rp (mis. 15000)" />
-        <button id="btn-apply-amount" class="btn btn-primary" type="button">Pakai nominal</button>
-      </div>
-    </section>
-
-    <!-- Progressive Disclosure: Confirmation Card -->
-    <section class="card card-confirm hidden" id="confirm-card" aria-labelledby="heading-confirm" aria-live="polite" tabindex="-1">
-      <div class="card-head">
-        <div>
-          <h2 id="heading-confirm">Periksa dulu sebelum masuk buku</h2>
-          <p class="card-hint">Belum tercatat sebelum Ibu/Bapak tekan simpan.</p>
-        </div>
-        <span class="badge badge-warn" id="confirm-type">PENJUALAN</span>
-      </div>
-
-      <div class="money-grid" id="confirm-money"></div>
-      <dl class="meta-rows" id="confirm-meta"></dl>
-
-      <div class="source-box">
-        <span class="source-label">Kalimat asli yang dicatat</span>
-        <q id="confirm-source"></q>
-        <p class="muted small" id="confirm-calc" style="margin:6px 0 0;"></p>
-      </div>
-
-      <div class="actions actions-stretch">
-        <button id="btn-confirm-save" class="btn btn-primary" type="button">Setuju &amp; simpan</button>
-        <button id="btn-edit-transcript" class="btn btn-secondary" type="button">Perbaiki tulisan</button>
-        <button id="btn-cancel-confirm" class="btn btn-danger-quiet" type="button">Batal</button>
-      </div>
-    </section>
-
-    <!-- Progressive Disclosure: Tanya Catatan Warung -->
-    <section class="card hidden" id="memory-card" aria-labelledby="heading-memory" tabindex="-1">
-      <div class="card-head">
-        <div>
-          <h2 id="heading-memory">Tanya catatan warung</h2>
-          <p class="card-hint">Angka selalu diambil dari buku catatan utama.</p>
-        </div>
-      </div>
-
-      <div class="inline-form">
-        <label class="sr-only" for="memory-input">Pertanyaan untuk catatan warung</label>
-        <input id="memory-input" type="text" placeholder="Siapa saja yang utangnya lebih dari seminggu?" />
-        <button id="btn-query" class="btn btn-primary" type="button">Tanya</button>
-      </div>
-
-      <div id="memory-status" class="alert hidden" role="alert" aria-live="polite"></div>
-      <div id="memory-result" class="stack" aria-live="polite"></div>
-    </section>
-
-    <!-- Progressive Disclosure: Ringkasan Hari Ini -->
-    <section class="card hidden" id="closing-card" aria-labelledby="heading-closing" tabindex="-1">
-      <div class="card-head">
-        <div>
-          <h2 id="heading-closing">Ringkasan hari ini</h2>
-          <p class="card-hint">Uang masuk, utang, stok menipis, dan salinan dokumen di Box.</p>
-        </div>
-      </div>
-
-      <div id="closing-status" class="alert hidden" role="alert" aria-live="polite"></div>
-      <div id="closing-result" class="stack" aria-live="polite"></div>
-
-      <div class="actions">
-        <button id="btn-close-day" class="btn btn-secondary" type="button">Buat ringkasan hari ini</button>
-        <button id="btn-open-reminder" class="btn btn-primary" type="button">Buat pengingat utang</button>
-      </div>
-    </section>
-
-    <!-- Progressive Disclosure: Buat Pengingat Utang -->
-    <section class="card hidden" id="reminder-card" aria-labelledby="heading-reminder" tabindex="-1">
-      <div class="card-head">
-        <div>
-          <h2 id="heading-reminder">Buat pengingat utang</h2>
-          <p class="card-hint">Pengingat tidak pernah dikirim tanpa persetujuan.</p>
-        </div>
-        <span class="badge badge-warn">Draf — belum dikirim</span>
-      </div>
-
-      <div class="inline-form">
-        <label class="sr-only" for="debtor-select">Pilih pelanggan</label>
-        <select id="debtor-select"></select>
-        <button id="btn-draft-reminder" class="btn btn-primary" type="button">Buat draf</button>
-      </div>
-
-      <div id="reminder-status" class="alert hidden" role="status" aria-live="polite"></div>
-      <div id="reminder-list" class="stack" aria-live="polite"></div>
-    </section>
-
-    <!-- Collapsible Catatan Terakhir -->
-    <details class="disclosure" id="ledger-details">
-      <summary>Catatan terakhir</summary>
-      <div class="disclosure-body">
-        <div class="tabs" role="tablist" aria-label="Pilihan catatan">
-          <button class="tab-btn active" data-tab="tx" role="tab" aria-selected="true" type="button">Terbaru</button>
-          <button class="tab-btn" data-tab="debts" role="tab" aria-selected="false" type="button">Utang</button>
-          <button class="tab-btn" data-tab="stock" role="tab" aria-selected="false" type="button">Stok</button>
-        </div>
-        <div id="tab-tx" class="tab-panel"></div>
-        <div id="tab-debts" class="tab-panel hidden"></div>
-        <div id="tab-stock" class="tab-panel hidden"></div>
-      </div>
-    </details>
-
-    <!-- Quiet Powered-By Strip (clicking opens Judge Proof Details) -->
-    <button type="button" class="powered-strip" id="powered-strip" aria-controls="judge-proof">
-      <span>Didukung oleh</span>
-      <span class="powered-item" id="pw-deepgram">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
-        </svg>
-        <span>Suara Deepgram</span>
-        <span class="status-dot" aria-hidden="true"></span>
-        <span class="pw-state">Memeriksa</span>
-      </span>
-      <span class="powered-item" id="pw-pinecone">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
-        </svg>
-        <span>Ingatan Pinecone</span>
-        <span class="status-dot" aria-hidden="true"></span>
-        <span class="pw-state">Memeriksa</span>
-      </span>
-      <span class="powered-item" id="pw-box">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
-        </svg>
-        <span>Laporan Box</span>
-        <span class="status-dot" aria-hidden="true"></span>
-        <span class="pw-state">Memeriksa</span>
-      </span>
-    </button>
-
-    <!-- Collapsible Judge Proof Details -->
-    <details class="disclosure" id="judge-proof">
-      <summary>Untuk juri / Bukti teknis</summary>
-      <div class="disclosure-body">
-        <p class="muted small" style="margin:0;">
-          Sprite: <strong id="proof-sprite">warungku-agent</strong> &middot; Fly.io Hack-mas 2026 &middot; safe to sleep when idle.
-        </p>
-
-        <div class="chips" id="connector-badges" aria-label="Technical connector status"></div>
-
-        <ul class="proof-list">
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> API keys stay outside the Sprite via Sprites connectors.</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Synthetic demo data only — no real customer records.</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Money answers cite deterministic TX source records and dates.</li>
-          <li><span class="proof-check" aria-hidden="true">&#10003;</span> Reminder approval only marks <code>approved_demo_only</code> (<code>sent: false</code>).</li>
-        </ul>
-
-        <div>
-          <span class="field-label">Evaluation &amp; test shortcuts</span>
-          <div class="chips">
-            <button class="chip" type="button" data-tx="Siti ambil gula 1 kilo, bayar 10 ribu, sisanya utang.">
-              Test ambiguous: “Siti”
-            </button>
-            <button class="chip" type="button" data-tx="Budi bayar utang.">
-              Test missing amount
-            </button>
-            <button class="chip" type="button" data-tx="Siti Aminah beli minyak 2 liter, bayar tunai 36 ribu.">
-              Cash sale: 2 L oil
-            </button>
-            <button class="chip" type="button" data-tx="Tambah stok beras 10 kilo dari agen.">
-              Restock: +10 kg rice
-            </button>
-          </div>
-        </div>
-
-        <label class="toggle-row">
-          <input type="checkbox" id="toggle-sim-fail" />
-          <span>Simulate connector timeout / fallback</span>
-        </label>
-
-        <div class="danger-zone">
-          <button id="btn-refresh" class="btn btn-secondary btn-sm" type="button">Refresh status</button>
-          <button id="btn-reset-demo" class="btn btn-danger-quiet btn-sm" type="button">Reset demo data</button>
-        </div>
-      </div>
-    </details>
-  </main>
-
-  <footer class="wk-footer">
-    <div class="container">
-      WarungKu mengingat catatan, tetapi pemilik tetap memegang keputusan.
     </div>
-  </footer>
+  </div>
 
   <script src="/app.js"></script>
 </body>

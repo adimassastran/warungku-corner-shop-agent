@@ -42,6 +42,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -173,9 +174,10 @@ function serveStatic(req, res, pathname) {
     return;
   }
   const ext = path.extname(resolved).toLowerCase();
+  const isNoCache = ext === '.html' || path.basename(resolved) === 'sw.js' || ext === '.webmanifest';
   res.writeHead(200, {
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+    'Cache-Control': isNoCache ? 'no-cache' : 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
   });
   fs.createReadStream(resolved).pipe(res);

@@ -1,10 +1,12 @@
 const state = {
   data: null,
   currentProposal: null,
+  activeView: 'home',
   mediaRecorder: null,
   audioChunks: [],
   recordInterval: null,
   recordSeconds: 0,
+  deferredInstallPrompt: null,
 };
 
 const MAX_RECORD_SECONDS = 25;
@@ -27,6 +29,18 @@ function formatIDR(amount) {
   return `Rp ${n.toLocaleString('id-ID')}`;
 }
 
+function formatTodayIndonesian() {
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date());
+  } catch {
+    return 'Hari ini';
+  }
+}
+
 function showAlert(el, message, kind = 'info') {
   el.className = `alert ${kind === 'error' ? 'alert-error' : kind === 'warn' ? 'alert-warn' : kind === 'ok' ? 'alert-ok' : ''}`;
   el.textContent = message;
@@ -35,20 +49,6 @@ function showAlert(el, message, kind = 'info') {
 
 function hideAlert(el) {
   el.classList.add('hidden');
-}
-
-function openTypeDrawer(focus = false) {
-  const drawer = $('type-drawer');
-  drawer.classList.remove('hidden');
-  $('btn-toggle-type').setAttribute('aria-expanded', 'true');
-  if (focus) $('tx-input').focus();
-}
-
-function revealCard(id) {
-  const el = $(id);
-  el.classList.remove('hidden');
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  el.focus({ preventScroll: true });
 }
 
 function simFailHeaders() {
@@ -66,6 +66,35 @@ async function api(path, options = {}) {
     throw new Error(data.error || `Permintaan gagal (HTTP ${res.status})`);
   }
   return data;
+}
+
+function switchView(viewName) {
+  state.activeView = viewName;
+  ['home', 'notes', 'debts', 'stock'].forEach((v) => {
+    $(`view-${v}`).classList.toggle('hidden', v !== viewName);
+  });
+  document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+    const active = btn.dataset.view === viewName;
+    btn.classList.toggle('is-active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openVoiceSheet(focusText = false) {
+  $('voice-sheet-backdrop').classList.remove('hidden');
+  hideAlert($('mic-error'));
+  if (focusText) {
+    setTimeout(() => $('tx-input').focus(), 40);
+  }
+}
+
+function closeVoiceSheet() {
+  if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
+    state.mediaRecorder.stop();
+  }
+  $('voice-sheet-backdrop').classList.add('hidden');
 }
 
 function renderConnectorStatus(connectors) {
@@ -94,20 +123,123 @@ function renderConnectorStatus(connectors) {
   $('connector-badges').innerHTML = techBadges.join('');
 }
 
+function iconForTx(tx) {
+  if (tx.type === 'stock_addition') {
+    return {
+      cls: 'row-icon is-stock',
+      svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>',
+    };
+  }
+  if (tx.debt_amount > 0) {
+    return {
+      cls: 'row-icon is-debt',
+      svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    };
+  }
+  return {
+    cls: 'row-icon',
+    svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  };
+}
+
+function renderTxRows(transactions) {
+  return transactions
+    .map((tx) => {
+      const icon = iconForTx(tx);
+      const isDebt = tx.debt_amount > 0;
+      const isStock = tx.type === 'stock_addition';
+      const rightAmount = isStock ? `+${tx.quantity}` : formatIDR(isDebt ? tx.debt_amount : tx.paid_amount);
+      const statusText = isStock ? 'Stok masuk' : isDebt ? 'Sisa utang' : tx.type === 'debt_payment' ? 'Bayar utang' : 'Lunas';
+      const statusCls = isDebt ? 'is-debt' : 'is-ok';
+      return `
+        <li class="row-item">
+          <span class="${icon.cls}" aria-hidden="true">${icon.svg}</span>
+          <div class="row-body">
+            <span class="row-title">${escapeHtml(tx.customer_name || 'Stok warung')}</span>
+            <span class="row-sub">${escapeHtml(tx.item)}</span>
+          </div>
+          <div class="row-right">
+            <span class="money money-md ${isDebt ? 'money-debt' : ''}">${escapeHtml(rightAmount)}</span>
+            <span class="row-status ${statusCls}">${statusText}</span>
+          </div>
+        </li>`;
+    })
+    .join('');
+}
+
 function renderState(data) {
   state.data = data;
   $('shop-name').textContent = data.shop.name;
+  $('today-date').textContent = `${formatTodayIndonesian()} · WarungKu`;
   $('proof-sprite').textContent = data.sprite_name;
 
-  const overdueCount = data.summary.overdue_week_count || 0;
-  const overduePart = overdueCount > 0
-    ? `<span class="overdue-note">${overdueCount} utang lebih dari seminggu</span>`
-    : 'tidak ada utang lebih dari seminggu';
-  $('daily-summary-line').innerHTML =
-    `Hari ini: uang masuk ${formatIDR(data.summary.cash_received_today)} &middot; total utang ${formatIDR(data.summary.total_unresolved_debt)} &middot; ${overduePart}`;
+  // Money anchor
+  $('home-cash').textContent = formatIDR(data.summary.cash_received_today);
+  const overdue = data.summary.overdue_week_count || 0;
+  $('home-sub-summary').innerHTML = overdue > 0
+    ? `Total utang ${formatIDR(data.summary.total_unresolved_debt)} &middot; <strong>${overdue} lewat seminggu</strong>`
+    : `Total utang ${formatIDR(data.summary.total_unresolved_debt)} &middot; semua aman`;
 
-  renderConnectorStatus(data.connectors);
+  // Insight card
+  const insightCard = $('home-insight-card');
+  if (overdue > 0) {
+    insightCard.classList.remove('hidden');
+    $('home-insight-text').textContent =
+      `${overdue} pelanggan utangnya lebih dari seminggu. Mau dibuatkan pengingat?`;
+  } else {
+    insightCard.classList.add('hidden');
+  }
 
+  // Recent rows
+  $('home-recent-list').innerHTML = renderTxRows(data.transactions.slice(0, 3));
+  $('notes-tx-list').innerHTML = renderTxRows(data.transactions.slice(0, 10));
+
+  // Debts view
+  $('debts-overdue-badge').textContent = `${overdue} > seminggu`;
+  $('debts-list').innerHTML = data.debts.length
+    ? data.debts
+        .map(
+          (d) => `
+        <li class="row-item">
+          <span class="row-icon ${d.older_than_week ? 'is-overdue' : 'is-debt'}" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+          <div class="row-body">
+            <span class="row-title">${escapeHtml(d.customer_name)}</span>
+            <span class="row-sub">${escapeHtml(String(d.oldest_debt_date || '').slice(0, 10))} (${d.days_overdue} hari) &middot; <code>${escapeHtml((d.source_ids || []).join(', '))}</code></span>
+          </div>
+          <div class="row-right">
+            <span class="money money-md ${d.older_than_week ? 'money-danger' : 'money-debt'}">${formatIDR(d.outstanding_amount)}</span>
+            <span class="row-status ${d.older_than_week ? 'is-overdue' : 'is-debt'}">${d.older_than_week ? 'Lewat 7 hari' : 'Belum lunas'}</span>
+          </div>
+        </li>`
+        )
+        .join('')
+    : '<li class="empty-state">Tidak ada utang pelanggan saat ini.</li>';
+
+  // Stock view
+  $('stock-low-badge').textContent = `${data.summary.low_stock_count} menipis`;
+  $('stock-list').innerHTML = data.products
+    .map((p) => {
+      const low = p.stock_quantity <= p.low_stock_threshold;
+      return `
+        <li class="row-item">
+          <span class="row-icon ${low ? 'is-debt' : 'is-stock'}" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg>
+          </span>
+          <div class="row-body">
+            <span class="row-title">${escapeHtml(p.name)}</span>
+            <span class="row-sub">${formatIDR(p.unit_price)}/${escapeHtml(p.unit)}</span>
+          </div>
+          <div class="row-right">
+            <span class="money money-md ${low ? 'money-debt' : ''}">${p.stock_quantity} ${escapeHtml(p.unit)}</span>
+            <span class="row-status ${low ? 'is-debt' : 'is-ok'}">${low ? 'Menipis' : 'Aman'}</span>
+          </div>
+        </li>`;
+    })
+    .join('');
+
+  // Debtor select
   const select = $('debtor-select');
   if (data.debts.length === 0) {
     select.innerHTML = '<option value="">Tidak ada utang</option>';
@@ -117,19 +249,19 @@ function renderState(data) {
     select.innerHTML = data.debts
       .map(
         (d) =>
-          `<option value="${escapeHtml(d.customer_id)}">${escapeHtml(d.customer_name)} — ${formatIDR(d.outstanding_amount)} (${d.days_overdue} hari${d.older_than_week ? ', lewat seminggu' : ''})</option>`
+          `<option value="${escapeHtml(d.customer_id)}">${escapeHtml(d.customer_name)} — ${formatIDR(d.outstanding_amount)}</option>`
       )
       .join('');
   }
 
   renderReminders(data.reminder_drafts || []);
-  renderLedgerStrip(data);
+  renderConnectorStatus(data.connectors);
 }
 
 function renderReminders(drafts) {
   const container = $('reminder-list');
   if (!drafts.length) {
-    container.innerHTML = '<p class="empty-state">Belum ada draf pengingat. Pilih pelanggan lalu tekan <strong>Buat draf</strong>.</p>';
+    container.innerHTML = '<p class="empty-state">Belum ada draf. Pilih pelanggan lalu tekan <strong>Buat draf</strong>.</p>';
     return;
   }
 
@@ -148,25 +280,23 @@ function renderReminders(drafts) {
           ? 'Ditolak — tidak dikirim'
           : 'Draf — belum dikirim';
       return `
-        <article class="answer-card" data-reminder-id="${escapeHtml(d.id)}">
-          <div class="answer-top">
-            <span class="answer-name">${escapeHtml(d.customer_name)}</span>
+        <article class="source-box" data-reminder-id="${escapeHtml(d.id)}" style="background:var(--wk-surface-strong);">
+          <div class="card-head" style="margin-bottom:6px;">
+            <strong>${escapeHtml(d.customer_name)}</strong>
             <span class="money money-md">${formatIDR(d.amount)}</span>
           </div>
-          <p class="answer-meta" style="margin-bottom:8px;">
+          <p style="margin:0 0 8px;">
             <span class="badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
-            &nbsp;Sejak ${escapeHtml(d.oldest_debt_date)} (${d.days_overdue} hari) &middot; Sumber: <code>${escapeHtml((d.source_ids || []).join(', '))}</code>
           </p>
           <label class="field-label" for="rem-text-${escapeHtml(d.id)}">Pesan sopan (bisa diubah)</label>
           <textarea id="rem-text-${escapeHtml(d.id)}" class="rem-msg-id" rows="3">${escapeHtml(d.message_id)}</textarea>
-          <p class="muted small" style="margin:8px 0;"><strong>English subtitle:</strong> ${escapeHtml(d.message_en)}</p>
+          <p class="muted small" style="margin:6px 0 8px;">${escapeHtml(d.message_en)}</p>
           <div class="actions">
-            <button class="btn btn-primary btn-sm" type="button" data-rem-action="approve" data-rem-id="${escapeHtml(d.id)}">Setujui draf</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-rem-action="edit" data-rem-id="${escapeHtml(d.id)}">Ubah</button>
-            <button class="btn btn-danger-quiet btn-sm" type="button" data-rem-action="reject" data-rem-id="${escapeHtml(d.id)}">Tolak</button>
+            <button class="btn btn-primary btn-xs" type="button" data-rem-action="approve" data-rem-id="${escapeHtml(d.id)}">Setujui draf</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-rem-action="edit" data-rem-id="${escapeHtml(d.id)}">Ubah</button>
+            <button class="btn btn-danger-quiet btn-xs" type="button" data-rem-action="reject" data-rem-id="${escapeHtml(d.id)}">Tolak</button>
           </div>
-        </article>
-      `;
+        </article>`;
     })
     .join('');
 
@@ -187,7 +317,7 @@ function renderReminders(drafts) {
         });
         await loadState();
         if (action === 'approve') {
-          showAlert(statusEl, 'Disetujui untuk demo — tetap tidak dikirim. Tidak ada pesan yang keluar.', 'ok');
+          showAlert(statusEl, 'Disetujui untuk demo — tetap tidak dikirim.', 'ok');
         } else if (action === 'reject') {
           showAlert(statusEl, 'Draf ditolak — tidak dikirim.', 'warn');
         } else {
@@ -200,77 +330,6 @@ function renderReminders(drafts) {
       }
     });
   });
-}
-
-function renderLedgerStrip(data) {
-  $('tab-tx').innerHTML = `
-    <ul class="ledger-rows">
-      ${data.transactions
-        .slice(0, 8)
-        .map((tx) => {
-          const isDebt = tx.debt_amount > 0;
-          const isStock = tx.type === 'stock_addition';
-          const badge = isStock
-            ? '<span class="badge badge-info">Stok masuk</span>'
-            : isDebt
-            ? `<span class="badge badge-warn">Utang ${formatIDR(tx.debt_amount)}</span>`
-            : `<span class="badge badge-success">Lunas ${formatIDR(tx.paid_amount)}</span>`;
-          return `
-            <li class="ledger-row">
-              <div>
-                <span class="ledger-row-title">${escapeHtml(tx.customer_name || 'Stok warung')}</span>
-                <span class="ledger-row-sub"><code>${escapeHtml(tx.id)}</code> &middot; ${escapeHtml(tx.item)}</span>
-              </div>
-              <div class="ledger-row-right">
-                ${badge}
-                <span class="ledger-row-sub">${escapeHtml(String(tx.created_at).slice(0, 10))}</span>
-              </div>
-            </li>`;
-        })
-        .join('')}
-    </ul>
-  `;
-
-  $('tab-debts').innerHTML = data.debts.length
-    ? `
-      <ul class="ledger-rows">
-        ${data.debts
-          .map(
-            (d) => `
-          <li class="ledger-row">
-            <div>
-              <span class="ledger-row-title">${escapeHtml(d.customer_name)}</span>
-              <span class="ledger-row-sub">${escapeHtml(String(d.oldest_debt_date || '').slice(0, 10))} (${d.days_overdue} hari) &middot; <code>${escapeHtml((d.source_ids || []).join(', '))}</code></span>
-            </div>
-            <div class="ledger-row-right">
-              <span class="money money-md ${d.older_than_week ? 'money-danger' : 'money-debt'}">${formatIDR(d.outstanding_amount)}</span>
-              <span class="ledger-row-sub">${d.older_than_week ? 'Lebih dari seminggu' : 'Belum lunas'}</span>
-            </div>
-          </li>`
-          )
-          .join('')}
-      </ul>`
-    : '<p class="empty-state">Tidak ada utang pelanggan.</p>';
-
-  $('tab-stock').innerHTML = `
-    <ul class="ledger-rows">
-      ${data.products
-        .map((p) => {
-          const isLow = p.stock_quantity <= p.low_stock_threshold;
-          return `
-            <li class="ledger-row">
-              <div>
-                <span class="ledger-row-title">${escapeHtml(p.name)}</span>
-                <span class="ledger-row-sub">${formatIDR(p.unit_price)}/${escapeHtml(p.unit)}</span>
-              </div>
-              <div class="ledger-row-right">
-                <span class="badge ${isLow ? 'badge-warn' : 'badge-success'}">${p.stock_quantity} ${escapeHtml(p.unit)} ${isLow ? 'Menipis' : 'Aman'}</span>
-              </div>
-            </li>`;
-        })
-        .join('')}
-    </ul>
-  `;
 }
 
 async function loadState(refresh = false) {
@@ -290,8 +349,8 @@ async function runExtract(overrides = {}) {
   state.currentProposal = null;
 
   if (!text) {
-    openTypeDrawer(true);
-    showAlert($('tx-status'), 'Bicara atau tulis transaksi dulu, lalu tekan Periksa dulu.', 'warn');
+    showAlert($('tx-status'), 'Bicara atau tulis transaksi dulu.', 'warn');
+    $('tx-input').focus();
     return;
   }
 
@@ -312,14 +371,14 @@ async function runExtract(overrides = {}) {
         for (const c of res.candidates) {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'btn btn-secondary btn-sm';
+          b.className = 'btn btn-secondary btn-xs';
           b.textContent = c.note ? `${c.name} (${c.note})` : c.name;
           b.addEventListener('click', () => runExtract({ customerIdOverride: c.id }));
           candBox.appendChild(b);
         }
       }
       $('clarification-amount-box').classList.toggle('hidden', res.reason !== 'missing_amount');
-      revealCard('clarification-card');
+      $('clarification-card').classList.remove('hidden');
       return;
     }
 
@@ -342,8 +401,7 @@ async function runExtract(overrides = {}) {
         <div class="money-tile">
           <span class="money-tile-label">Dibayar</span>
           <span class="money money-lg money-ok">${formatIDR(p.paid_amount)}</span>
-        </div>
-      `
+        </div>`
       : `
         <div class="money-tile">
           <span class="money-tile-label">Total</span>
@@ -352,16 +410,12 @@ async function runExtract(overrides = {}) {
         <div class="money-tile">
           <span class="money-tile-label">Dibayar</span>
           <span class="money money-lg money-ok">${formatIDR(p.paid_amount)}</span>
-        </div>
-      `;
+        </div>`;
 
-    $('confirm-meta').innerHTML = `
-      <div><dt>Pelanggan</dt><dd>${escapeHtml(p.customer_name || 'Stok warung')}</dd></div>
-      <div><dt>Barang</dt><dd>${escapeHtml(p.item)}</dd></div>
-    `;
     $('confirm-source').textContent = p.source_text;
-    $('confirm-calc').textContent = p.calculation_note || '';
-    revealCard('confirm-card');
+    $('confirm-meta-line').textContent = `${p.customer_name || 'Stok warung'} · ${p.item}`;
+    $('confirm-card').classList.remove('hidden');
+    $('confirm-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     showAlert($('tx-status'), err.message, 'error');
   } finally {
@@ -383,11 +437,9 @@ async function confirmAndSave() {
     $('confirm-card').classList.add('hidden');
     state.currentProposal = null;
     $('tx-input').value = '';
-    const syncNote = res.pinecone_sync?.usedPinecone
-      ? 'Ingatan diperbarui.'
-      : 'Tersimpan di buku lokal.';
-    showAlert($('tx-status'), `Tersimpan (${res.transaction.id}). ${syncNote}`, 'ok');
+    showAlert($('tx-status'), `Tersimpan (${res.transaction.id}) ke buku catatan.`, 'ok');
     await loadState();
+    setTimeout(() => closeVoiceSheet(), 900);
   } catch (err) {
     showAlert($('tx-status'), `Gagal menyimpan: ${err.message}`, 'error');
   } finally {
@@ -396,84 +448,58 @@ async function confirmAndSave() {
   }
 }
 
-async function runMemoryQuery(presetQuestion = null) {
-  if (presetQuestion !== null) {
-    $('memory-input').value = presetQuestion;
-  }
+async function runMemoryQuery(preset = null) {
+  if (preset !== null) $('memory-input').value = preset;
   const question = $('memory-input').value.trim();
   const statusEl = $('memory-status');
   const resultEl = $('memory-result');
   hideAlert(statusEl);
-  revealCard('memory-card');
-
   if (!question) {
     showAlert(statusEl, 'Tulis pertanyaan tentang utang, stok, atau pelanggan.', 'warn');
     return;
   }
   $('btn-query').disabled = true;
-  $('btn-query').textContent = 'Mencari...';
-  resultEl.innerHTML = '<p class="empty-state">Mencari di buku catatan...</p>';
+  $('btn-query').textContent = '…';
+  resultEl.innerHTML = '<p class="empty-state">Mencari di catatan warung…</p>';
   try {
     const res = await api('/api/memory/query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
     });
-
-    const cardsHtml = (res.rows || [])
+    const rowsHtml = (res.rows || [])
       .map((r) => {
         if (r.type === 'debt') {
           return `
-            <article class="answer-card ${r.older_than_week ? 'is-overdue' : ''}">
-              <div class="answer-top">
-                <span class="answer-name">${escapeHtml(r.title)}</span>
-                <span class="money money-lg ${r.older_than_week ? 'money-danger' : 'money-debt'}">${escapeHtml(r.amount_formatted)}</span>
+            <div class="source-box" style="background:var(--wk-surface-strong);border-left:4px solid ${r.older_than_week ? 'var(--wk-danger)' : 'var(--wk-accent)'};">
+              <div class="card-head">
+                <strong>${escapeHtml(r.title)}</strong>
+                <span class="money money-md ${r.older_than_week ? 'money-danger' : 'money-debt'}">${escapeHtml(r.amount_formatted)}</span>
               </div>
-              <p class="answer-meta">
-                ${r.older_than_week ? '<span class="badge badge-danger">Lebih dari seminggu</span>' : '<span class="badge badge-warn">Belum lunas</span>'}
-                &nbsp;${r.days_overdue} hari (${escapeHtml(r.date)}) &middot; Sumber: <code>${escapeHtml((r.source_ids || []).join(', '))}</code>
-              </p>
-            </article>`;
+              <p class="muted small" style="margin:4px 0 0;">${r.days_overdue} hari (${escapeHtml(r.date)}) &middot; <code>${escapeHtml((r.source_ids || []).join(', '))}</code></p>
+            </div>`;
         }
-        if (r.type === 'stock') {
-          return `
-            <article class="answer-card">
-              <div class="answer-top">
-                <span class="answer-name">${escapeHtml(r.title)}</span>
-                <span class="badge ${r.is_low ? 'badge-warn' : 'badge-success'}">${r.quantity} ${escapeHtml(r.unit)} tersisa</span>
-              </div>
-              <p class="answer-meta">Batas minimum: ${r.threshold} ${escapeHtml(r.unit)} &middot; ${escapeHtml(r.unit_price_formatted)}</p>
-            </article>`;
-        }
-        return `
-          <article class="answer-card">
-            <div class="answer-top">
-              <span class="answer-name">${escapeHtml(r.title)}</span>
-              <span class="badge badge-info">${escapeHtml(r.date)}</span>
-            </div>
-            <p class="answer-meta">${escapeHtml(r.amount_formatted || '')}</p>
-          </article>`;
+        return `<div class="source-box"><strong>${escapeHtml(r.title)}</strong> — ${escapeHtml(r.amount_formatted || `${r.quantity ?? ''} ${r.unit ?? ''}`)}</div>`;
       })
       .join('');
 
-    const sourcesHtml = (res.sources || []).length
+    const srcHtml = (res.sources || []).length
       ? `<ul class="source-list">${res.sources
           .map((s) => `<li><code>${escapeHtml(s.id)}</code> (${escapeHtml(s.date)}): <em>“${escapeHtml(s.source_text)}”</em></li>`)
           .join('')}</ul>`
       : '';
 
     const pcNote = res.pinecone?.usedPinecone
-      ? `Buku lokal + ingatan Pinecone (${res.pinecone.hits.length} hasil)`
+      ? `Buku lokal + Pinecone (${res.pinecone.hits.length} hasil)`
       : 'Buku lokal (cadangan)';
 
     resultEl.innerHTML = `
-      ${cardsHtml}
+      ${rowsHtml}
       <div class="source-box">
-        <span class="source-label">Sumber catatan &middot; ${escapeHtml(pcNote)}</span>
-        <p style="margin:0;font-size:14px;">${escapeHtml(res.answer)}</p>
-        ${sourcesHtml}
-      </div>
-    `;
+        <span class="source-label">${escapeHtml(pcNote)}</span>
+        <p style="margin:0;">${escapeHtml(res.answer)}</p>
+        ${srcHtml}
+      </div>`;
   } catch (err) {
     showAlert(statusEl, err.message, 'error');
     resultEl.innerHTML = '';
@@ -484,13 +510,13 @@ async function runMemoryQuery(presetQuestion = null) {
 }
 
 async function runClosing() {
+  switchView('notes');
   const statusEl = $('closing-status');
   const resultEl = $('closing-result');
   hideAlert(statusEl);
-  revealCard('closing-card');
   $('btn-close-day').disabled = true;
-  $('btn-close-day').textContent = 'Menyiapkan...';
-  resultEl.innerHTML = '<p class="empty-state">Menghitung ringkasan hari ini dan menyimpan laporan ke Box...</p>';
+  $('btn-close-day').textContent = 'Menyiapkan…';
+  resultEl.innerHTML = '<p class="empty-state">Menghitung ringkasan &amp; menyimpan ke Box…</p>';
   try {
     const res = await api('/api/closing/run', {
       method: 'POST',
@@ -499,36 +525,29 @@ async function runClosing() {
     });
 
     const boxProof = res.box?.ok
-      ? `
-        <div class="box-proof">
-          <span class="badge badge-connected">${res.box.reused ? 'Pakai laporan Box yang sama' : 'Tersimpan di Box'}</span>
-          <p style="margin:8px 0 0;">
-            Folder: <code>${escapeHtml(res.box.folder_name)}</code> &middot;
-            <a href="${escapeHtml(res.box.box_url)}" target="_blank" rel="noopener">${escapeHtml(res.box.file_name)}</a>
-          </p>
-        </div>`
+      ? `<div class="box-proof"><span class="badge badge-connected">${res.box.reused ? 'Pakai laporan Box yang sama' : 'Tersimpan di Box'}</span><p style="margin:6px 0 0;"><code>${escapeHtml(res.box.folder_name)}</code> · <a href="${escapeHtml(res.box.box_url)}" target="_blank" rel="noopener">${escapeHtml(res.box.file_name)}</a></p></div>`
       : `<div class="alert alert-warn">Box sementara tidak terhubung. Ringkasan tetap tersimpan di buku lokal.</div>`;
 
     const audioHtml = res.tts?.ok
-      ? `<audio controls src="data:${escapeHtml(res.tts.mimeType)};base64,${res.tts.audioBase64}"></audio><p class="muted small" style="margin:6px 0 0;">${res.tts.cached ? 'Suara dari cache lokal' : 'Ringkasan suara Deepgram'}</p>`
-      : `<p class="muted small" style="margin:6px 0 0;">Ringkasan suara sedang memakai teks cadangan.</p>`;
+      ? `<audio controls src="data:${escapeHtml(res.tts.mimeType)};base64,${res.tts.audioBase64}"></audio><p class="muted small" style="margin:4px 0 0;">${res.tts.cached ? 'Suara dari cache lokal' : 'Ringkasan suara Deepgram'}</p>`
+      : `<p class="muted small" style="margin:6px 0 0;">Ringkasan suara memakai teks cadangan.</p>`;
 
     resultEl.innerHTML = `
       <ul class="ruled-list">
-        <li><span>Uang masuk hari ini</span><strong class="money money-md money-ok">${formatIDR(res.summary.cash_received)}</strong></li>
-        <li><span>Utang baru hari ini</span><strong class="money money-md money-debt">${formatIDR(res.summary.new_credit)}</strong></li>
+        <li><span>Uang masuk</span><strong class="money money-md money-ok">${formatIDR(res.summary.cash_received)}</strong></li>
+        <li><span>Utang baru</span><strong class="money money-md money-debt">${formatIDR(res.summary.new_credit)}</strong></li>
         <li><span>Pembayaran utang</span><strong class="money money-md">${formatIDR(res.summary.payments_received)}</strong></li>
         <li><span>Utang belum lunas</span><strong class="money money-md money-danger">${formatIDR(res.summary.total_unresolved_debt)}</strong></li>
-        <li><span>Stok hampir habis</span><strong>${res.summary.low_stock_items.length} barang</strong></li>
+        <li><span>Stok menipis</span><strong>${res.summary.low_stock_items.length} barang</strong></li>
       </ul>
       ${boxProof}
       <div class="source-box">
         <span class="source-label">Ringkasan suara</span>
-        <p style="margin:0;font-size:14px;">${escapeHtml(res.spoken_text)}</p>
+        <p style="margin:0;">${escapeHtml(res.spoken_text)}</p>
         ${audioHtml}
-      </div>
-    `;
+      </div>`;
     await loadState();
+    $('closing-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     showAlert(statusEl, err.message, 'error');
     resultEl.innerHTML = '';
@@ -540,8 +559,8 @@ async function runClosing() {
 
 async function toggleRecording() {
   const btn = $('btn-record');
+  const stage = $('wave-stage');
   const label = $('record-label');
-  const sub = $('record-sub');
   const timer = $('record-timer');
   const micErr = $('mic-error');
   hideAlert(micErr);
@@ -551,9 +570,13 @@ async function toggleRecording() {
     return;
   }
 
+  if (!navigator.onLine) {
+    showAlert(micErr, 'Sedang offline. Rekam suara butuh internet — silakan tulis manual.', 'warn');
+    return;
+  }
+
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    openTypeDrawer(true);
-    showAlert(micErr, 'Mikrofon tidak didukung di browser ini. Silakan pakai Tulis saja di bawah.', 'warn');
+    showAlert(micErr, 'Mikrofon tidak didukung. Silakan tulis manual di atas.', 'warn');
     return;
   }
 
@@ -577,85 +600,122 @@ async function toggleRecording() {
       clearInterval(state.recordInterval);
       stream.getTracks().forEach((t) => t.stop());
       btn.classList.remove('is-recording');
-      label.textContent = 'Catat penjualan / utang';
-      sub.textContent = 'Tekan lalu bicara · maksimal 25 detik';
-      timer.textContent = 'Mengubah suara jadi tulisan...';
+      stage.classList.remove('is-recording');
+      label.textContent = 'Tekan lalu bicara';
+      timer.textContent = 'Mengubah suara jadi tulisan…';
 
       const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
       try {
         const res = await fetch('/api/voice/transcribe', {
           method: 'POST',
-          headers: {
-            'Content-Type': blob.type || 'audio/webm',
-            ...simFailHeaders(),
-          },
+          headers: { 'Content-Type': blob.type || 'audio/webm', ...simFailHeaders() },
           body: blob,
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          openTypeDrawer(true);
-          showAlert(micErr, 'Suara belum berhasil dibaca. Silakan perbaiki atau tulis manual di bawah.', 'warn');
-          timer.textContent = '';
+          showAlert(micErr, 'Suara belum berhasil dibaca. Silakan perbaiki atau tulis manual.', 'warn');
+          timer.textContent = 'Tekan tombol suara · maksimal 25 detik';
           return;
         }
-        openTypeDrawer(false);
         $('tx-input').value = data.transcript;
         timer.textContent = data.transcript ? 'Tulisan siap — silakan periksa.' : 'Suara belum terdengar jelas.';
         if (data.transcript) await runExtract();
-      } catch (err) {
-        openTypeDrawer(true);
-        showAlert(micErr, 'Gagal mengirim rekaman. Silakan tulis manual di bawah.', 'warn');
-        timer.textContent = '';
+      } catch {
+        showAlert(micErr, 'Gagal mengirim rekaman. Silakan tulis manual.', 'warn');
+        timer.textContent = 'Tekan tombol suara · maksimal 25 detik';
       }
     };
 
     recorder.start();
     btn.classList.add('is-recording');
+    stage.classList.add('is-recording');
     label.textContent = 'Tekan untuk berhenti';
-    sub.textContent = 'Sedang merekam...';
-    timer.textContent = `0d / ${MAX_RECORD_SECONDS}d`;
+    timer.textContent = `Merekam 0d / ${MAX_RECORD_SECONDS}d`;
     state.recordInterval = setInterval(() => {
       state.recordSeconds += 1;
-      timer.textContent = `${state.recordSeconds}d / ${MAX_RECORD_SECONDS}d`;
+      timer.textContent = `Merekam ${state.recordSeconds}d / ${MAX_RECORD_SECONDS}d`;
       if (state.recordSeconds >= MAX_RECORD_SECONDS && recorder.state === 'recording') {
         recorder.stop();
       }
     }, 1000);
   } catch {
-    openTypeDrawer(true);
-    showAlert(micErr, 'Izin mikrofon belum aktif. Ibu/Bapak tetap bisa menulis manual di bawah.', 'warn');
+    showAlert(micErr, 'Izin mikrofon belum aktif. Ibu/Bapak bisa menulis manual.', 'warn');
   }
+}
+
+function updateOnlineBanner() {
+  $('offline-banner').classList.toggle('hidden', navigator.onLine);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
+  updateOnlineBanner();
 
-  $('btn-record').addEventListener('click', toggleRecording);
-  $('btn-toggle-type').addEventListener('click', () => {
-    const drawer = $('type-drawer');
-    const willOpen = drawer.classList.contains('hidden');
-    drawer.classList.toggle('hidden', !willOpen);
-    $('btn-toggle-type').setAttribute('aria-expanded', String(willOpen));
-    if (willOpen) $('tx-input').focus();
+  window.addEventListener('online', updateOnlineBanner);
+  window.addEventListener('offline', updateOnlineBanner);
+
+  // Quiet dismissible PWA install prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    $('install-banner').classList.remove('hidden');
+  });
+  $('btn-install-now').addEventListener('click', async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice.catch(() => null);
+    state.deferredInstallPrompt = null;
+    $('install-banner').classList.add('hidden');
+  });
+  $('btn-install-dismiss').addEventListener('click', () => {
+    $('install-banner').classList.add('hidden');
   });
 
+  // Register versioned static-shell service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  // Bottom nav
+  document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+  $('nav-mic-btn').addEventListener('click', () => openVoiceSheet(false));
+
+  // Home quick actions & insight
+  $('qa-record').addEventListener('click', () => openVoiceSheet(false));
+  $('qa-debt').addEventListener('click', () => switchView('debts'));
+  $('qa-stock').addEventListener('click', () => switchView('stock'));
+  $('btn-insight-remind').addEventListener('click', () => {
+    switchView('debts');
+    setTimeout(() => $('reminder-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
+  });
+  $('btn-see-all-tx').addEventListener('click', () => switchView('notes'));
+  $('btn-home-close').addEventListener('click', runClosing);
+  $('btn-quick-restock').addEventListener('click', () => {
+    openVoiceSheet(false);
+    $('tx-input').value = 'Tambah stok beras 10 kilo dari agen.';
+    runExtract();
+  });
+
+  // Voice sheet
+  $('btn-close-sheet').addEventListener('click', closeVoiceSheet);
+  $('voice-sheet-backdrop').addEventListener('click', (e) => {
+    if (e.target === $('voice-sheet-backdrop')) closeVoiceSheet();
+  });
+  $('btn-record').addEventListener('click', toggleRecording);
+  $('btn-type-focus').addEventListener('click', () => $('tx-input').focus());
   $('btn-extract').addEventListener('click', () => runExtract());
   $('btn-confirm-save').addEventListener('click', confirmAndSave);
   $('btn-edit-transcript').addEventListener('click', () => {
     $('confirm-card').classList.add('hidden');
     state.currentProposal = null;
-    openTypeDrawer(true);
+    $('tx-input').focus();
   });
   $('btn-cancel-confirm').addEventListener('click', () => {
     $('confirm-card').classList.add('hidden');
     state.currentProposal = null;
     showAlert($('tx-status'), 'Dibatalkan — tidak ada yang masuk buku.', 'warn');
-  });
-  $('btn-clear-tx').addEventListener('click', () => {
-    $('tx-input').value = '';
-    $('clarification-card').classList.add('hidden');
-    $('confirm-card').classList.add('hidden');
-    hideAlert($('tx-status'));
   });
   $('btn-apply-amount').addEventListener('click', () => {
     const val = Number($('clarification-amount').value);
@@ -664,31 +724,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('button[data-tx]').forEach((chip) => {
     chip.addEventListener('click', () => {
-      openTypeDrawer(false);
+      openVoiceSheet(false);
       $('tx-input').value = chip.dataset.tx;
       runExtract();
     });
   });
 
-  // 3 quiet shortcuts
-  $('shortcut-debt').addEventListener('click', () => runMemoryQuery('Siapa saja yang utangnya lebih dari seminggu?'));
-  $('shortcut-stock').addEventListener('click', () => runMemoryQuery('Stok apa yang hampir habis?'));
-  $('shortcut-close').addEventListener('click', runClosing);
-
+  // Memory & closing
   $('btn-query').addEventListener('click', () => runMemoryQuery());
   $('memory-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') runMemoryQuery();
   });
-
+  document.querySelectorAll('button[data-q]').forEach((chip) => {
+    chip.addEventListener('click', () => runMemoryQuery(chip.dataset.q));
+  });
   $('btn-close-day').addEventListener('click', runClosing);
-  $('btn-open-reminder').addEventListener('click', () => revealCard('reminder-card'));
 
+  // Reminder draft
   $('btn-draft-reminder').addEventListener('click', async () => {
     const customerId = $('debtor-select').value;
     const statusEl = $('reminder-status');
     hideAlert(statusEl);
     $('btn-draft-reminder').disabled = true;
-    $('btn-draft-reminder').textContent = 'Membuat...';
+    $('btn-draft-reminder').textContent = 'Membuat…';
     try {
       await api('/api/reminders/draft', {
         method: 'POST',
@@ -696,7 +754,7 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({ customerId }),
       });
       await loadState();
-      showAlert(statusEl, 'Draf siap — belum dikirim. Silakan ubah, setujui, atau tolak.', 'info');
+      showAlert(statusEl, 'Draf siap — belum dikirim.', 'info');
     } catch (err) {
       showAlert(statusEl, err.message, 'error');
     } finally {
@@ -705,7 +763,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Powered-by strip opens Judge Proof details
+  // Powered-by strip opens Judge Proof
   $('powered-strip').addEventListener('click', () => {
     const details = $('judge-proof');
     details.open = true;
@@ -716,7 +774,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-reset-demo').addEventListener('click', async () => {
     if (!confirm('Reset semua data demo ke kondisi awal?')) return;
     $('btn-reset-demo').disabled = true;
-    $('btn-reset-demo').textContent = 'Mereset...';
+    $('btn-reset-demo').textContent = 'Mereset…';
     try {
       const res = await api('/api/demo/reset', {
         method: 'POST',
@@ -724,28 +782,17 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({}),
       });
       renderState(res.state);
-      ['confirm-card', 'clarification-card', 'memory-card', 'closing-card', 'reminder-card'].forEach((id) =>
-        $(id).classList.add('hidden')
-      );
-      showAlert($('tx-status'), 'Data demo sudah kembali ke kondisi awal.', 'ok');
+      $('confirm-card').classList.add('hidden');
+      $('clarification-card').classList.add('hidden');
+      $('memory-result').innerHTML = '';
+      $('closing-result').innerHTML = '';
+      hideAlert($('reminder-status'));
+      switchView('home');
     } catch (err) {
-      showAlert($('tx-status'), `Reset gagal: ${err.message}`, 'error');
+      alert(`Reset gagal: ${err.message}`);
     } finally {
       $('btn-reset-demo').disabled = false;
       $('btn-reset-demo').textContent = 'Reset demo data';
     }
-  });
-
-  document.querySelectorAll('.tab-btn').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((t) => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
-      tab.classList.add('active');
-      tab.setAttribute('aria-selected', 'true');
-      $(`tab-${tab.dataset.tab}`).classList.remove('hidden');
-    });
   });
 });
